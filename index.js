@@ -24,6 +24,8 @@ var SCOPE = "https://www.googleapis.com/auth/youtube";
 //   };
 // });
 
+// signInBtn.addEventListener("click", (event) => {});
+
 function handleClientLoad() {
   // Load the API's client and auth2 modules.
   gapi.load("client:auth2", initClient);
@@ -39,6 +41,7 @@ function initClient() {
         "884856176643-n26ef0ohcm9tl1qufa625m2a8khbju89.apps.googleusercontent.com",
       discoveryDocs: [discoveryUrl],
       scope: SCOPE,
+      plugin_name: "chat",
     })
     .then(function () {
       GoogleAuth = gapi.auth2.getAuthInstance();
@@ -72,7 +75,7 @@ function updateSigninStatus() {
 }
 
 function getUserInfo() {
-  console.log("Hello");
+  console.log(user);
 }
 
 fetch("https://accounts.spotify.com/api/token", {
