@@ -1,139 +1,93 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
   <head>
-    <title>YouTube Data API Quickstart</title>
-    <meta charset="utf-8" />
+    <meta charset="UTF-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
   </head>
   <body>
-    <p>YouTube Data API Quickstart</p>
-
-    <!--Add buttons to initiate auth sequence and sign out-->
-    <button id="authorize-button" style="display: none">Authorize</button>
-    <button id="signout-button" style="display: none">Sign Out</button>
-
-    <pre id="content"></pre>
-
-    <script type="text/javascript">
-      // Client ID and API key from the Developer Console
-      var CLIENT_ID =
-        "884856176643-n26ef0ohcm9tl1qufa625m2a8khbju89.apps.googleusercontent.com";
-
-      // AIzaSyBn8sMMw5T96ltiYkd_vuu6jkwvzYy_JFs
-
-      // Array of API discovery doc URLs for APIs used by the quickstart
-      var DISCOVERY_DOCS = [
-        "https://www.googleapis.com/discovery/v1/apis/youtube/v3/rest",
-      ];
-
-      // Authorization scopes required by the API. If using multiple scopes,
-      // separated them with spaces.
-      var SCOPES = "https://www.googleapis.com/auth/youtube.readonly";
-
-      var authorizeButton = document.getElementById("authorize-button");
-      var signoutButton = document.getElementById("signout-button");
-
+    <script src="https://apis.google.com/js/api.js"></script>
+    <script>
       /**
-       *  On load, called to load the auth2 library and API client library.
+       * Sample JavaScript code for youtube.playlists.insert
+       * See instructions for running APIs Explorer code samples locally:
+       * https://developers.google.com/explorer-help/code-samples#javascript
        */
-      function handleClientLoad() {
-        gapi.load("client:auth2", initClient);
-      }
 
-      /**
-       *  Initializes the API client library and sets up sign-in state
-       *  listeners.
-       */
-      function initClient() {
-        gapi.client
-          .init({
-            discoveryDocs: DISCOVERY_DOCS,
-            clientId: CLIENT_ID,
-            scope: SCOPES,
+      function authenticate() {
+        return gapi.auth2
+          .getAuthInstance()
+          .signIn({
+            scope: "https://www.googleapis.com/auth/youtube.force-ssl",
           })
-          .then(function () {
-            // Listen for sign-in state changes.
-            gapi.auth2.getAuthInstance().isSignedIn.listen(updateSigninStatus);
-
-            // Handle the initial sign-in state.
-            updateSigninStatus(gapi.auth2.getAuthInstance().isSignedIn.get());
-            authorizeButton.onclick = handleAuthClick;
-            signoutButton.onclick = handleSignoutClick;
-          });
+          .then(
+            function () {
+              console.log("Sign-in successful");
+            },
+            function (err) {
+              console.error("Error signing in", err);
+            }
+          );
       }
-
-      /**
-       *  Called when the signed in status changes, to update the UI
-       *  appropriately. After a sign-in, the API is called.
-       */
-      function updateSigninStatus(isSignedIn) {
-        if (isSignedIn) {
-          authorizeButton.style.display = "none";
-          signoutButton.style.display = "block";
-          getChannel();
-        } else {
-          authorizeButton.style.display = "block";
-          signoutButton.style.display = "none";
-        }
+      function loadClient() {
+        gapi.client.setApiKey("AIzaSyBn8sMMw5T96ltiYkd_vuu6jkwvzYy_JFs");
+        return gapi.client
+          .load("https://www.googleapis.com/discovery/v1/apis/youtube/v3/rest")
+          .then(
+            function () {
+              console.log("GAPI client loaded for API");
+            },
+            function (err) {
+              console.error("Error loading GAPI client for API", err);
+            }
+          );
       }
+      // Make sure the client is loaded and sign-in is complete before calling this method.
+      // function execute() {
+      //   return gapi.client.youtube.playlists
+      //     .insert({
+      //       resource: {},
+      //     })
+      //     .then(
+      //       function (response) {
+      //         // Handle the results here (response.result has the parsed body).
+      //         console.log("Response", response);
+      //       },
+      //       function (err) {
+      //         console.error("Execute error", err);
+      //       }
+      //     );
+      // }
 
-      /**
-       *  Sign in the user upon button click.
-       */
-      function handleAuthClick(event) {
-        gapi.auth2.getAuthInstance().signIn();
-      }
-
-      /**
-       *  Sign out the user upon button click.
-       */
-      function handleSignoutClick(event) {
-        gapi.auth2.getAuthInstance().signOut();
-      }
-
-      /**
-       * Append text to a pre element in the body, adding the given message
-       * to a text node in that element. Used to display info from API response.
-       *
-       * @param {string} message Text to be placed in pre element.
-       */
-      function appendPre(message) {
-        var pre = document.getElementById("content");
-        var textContent = document.createTextNode(message + "\n");
-        pre.appendChild(textContent);
-      }
-
-      /**
-       * Print files.
-       */
-      function getChannel() {
-        gapi.client.youtube.channels
+      function execute() {
+        return gapi.client.youtube.channels
           .list({
-            part: "snippet,contentDetails,statistics",
-            forUsername: "GoogleDevelopers",
+            part: ["snippet,contentDetails,statistics"],
+            mine: true,
           })
-          .then(function (response) {
-            var channel = response.result.items[0];
-            appendPre(
-              "This channel's ID is " +
-                channel.id +
-                ". " +
-                "Its title is '" +
-                channel.snippet.title +
-                ", " +
-                "and it has " +
-                channel.statistics.viewCount +
-                " views."
-            );
-          });
+          .then(
+            function (response) {
+              // Handle the results here (response.result has the parsed body).
+              console.log("Response", response);
+            },
+            function (err) {
+              console.error("Execute error", err);
+            }
+          );
       }
-    </script>
 
-    <script
-      async
-      defer
-      src="https://apis.google.com/js/api.js"
-      onload="this.onload=function(){};handleClientLoad()"
-      onreadystatechange="if (this.readyState === 'complete') this.onload()"
-    ></script>
+      gapi.load("client:auth2", function () {
+        gapi.auth2.init({
+          client_id:
+            "884856176643-n26ef0ohcm9tl1qufa625m2a8khbju89.apps.googleusercontent.com",
+          plugin_name: "chat",
+        });
+      });
+    </script>
+    <button onclick="authenticate().then(loadClient)">
+      authorize and load
+    </button>
+    <button onclick="execute()">execute</button>
   </body>
 </html>
