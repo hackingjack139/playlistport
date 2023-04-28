@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PlaylistPort</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Rubik&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+
+  <body>
+    <div id="navbar">
+      <span>PlaylistPort</span>
+    </div>
+
+    <div id="main">
+      <div id="content">
+        <input type="text" name="playlist-link" id="playlist-link" />
+        <button type="submit" id="playlist-preview">Preview</button>
+        <div class="line-break"></div>
+        <div class="playlist-name">
+          <h2>Playlist Name here</h2>
+        </div>
+        <div class="line-break"></div>
+        <div class="playlist-preview-list"></div>
+        <div class="line-break"></div>
+        <button type="submit" id="sign-in-button">Sign-In</button>
+        <button type="submit" id="convert-button">Convert</button>
+      </div>
+    </div>
+
+    <script src="https://ajax.googleapis.com/ajax/libs/jquery/1.11.3/jquery.min.js"></script>
+    <script src="https://apis.google.com/js/api.js"></script>
+    <script src="index.js"></script>
+  </body>
+</html>
