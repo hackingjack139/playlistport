@@ -16,38 +16,84 @@ const body = new URLSearchParams({
 const youtubeAPIKEY = `AIzaSyBn8sMMw5T96ltiYkd_vuu6jkwvzYy_JFs`;
 var GoogleAuth;
 var SCOPE = "https://www.googleapis.com/auth/youtube";
+var discoveryUrl =
+  "https://www.googleapis.com/discovery/v1/youtube/drive/v3/rest";
 
-// document.addEventListener("DOMContentLoaded", function (event) {
-//   handleClientLoad = function () {
-//     gapi.load("client:auth2", initClient);
-//     console.log("Loaded");
-//   };
-// });
-
-// signInBtn.addEventListener("click", (event) => {});
-
-function handleClientLoad() {
-  // Load the API's client and auth2 modules.
-  gapi.load("client:auth2", initClient);
+function authenticate() {
+  return gapi.auth2
+    .getAuthInstance()
+    .signIn({ scope: "https://www.googleapis.com/auth/youtube.force-ssl" })
+    .then(
+      function () {
+        console.log("Sign-in successful");
+      },
+      function (err) {
+        console.error("Error signing in", err);
+      }
+    );
 }
+function loadClient() {
+  gapi.client.setApiKey("AIzaSyBn8sMMw5T96ltiYkd_vuu6jkwvzYy_JFs");
+  return gapi.client
+    .load("https://www.googleapis.com/discovery/v1/apis/youtube/v3/rest")
+    .then(
+      function () {
+        console.log("GAPI client loaded for API");
+      },
+      function (err) {
+        console.error("Error loading GAPI client for API", err);
+      }
+    );
+}
+// Make sure the client is loaded and sign-in is complete before calling this method.
+function execute() {
+  return gapi.client.youtube.playlists
+    .insert({
+      part: ["snippet,status"],
+      resource: {
+        snippet: {
+          title: "Sample playlist created via API",
+          description: "This is a sample playlist description.",
+          tags: ["sample playlist", "API call"],
+          defaultLanguage: "en",
+        },
+        status: {
+          privacyStatus: "private",
+        },
+      },
+    })
+    .then(
+      function (response) {
+        // Handle the results here (response.result has the parsed body).
+        console.log("Response", response);
+      },
+      function (err) {
+        console.error("Execute error", err);
+      }
+    );
+}
+gapi.load("client:auth2", function () {
+  gapi.auth2.init({
+    client_id:
+      "884856176643-n26ef0ohcm9tl1qufa625m2a8khbju89.apps.googleusercontent.com",
+  });
+});
 
 function initClient() {
-  var discoveryUrl =
-    "https://www.googleapis.com/discovery/v1/apis/drive/v3/rest";
   gapi.client
     .init({
       apiKey: "AIzaSyBn8sMMw5T96ltiYkd_vuu6jkwvzYy_JFs",
       clientId:
         "884856176643-n26ef0ohcm9tl1qufa625m2a8khbju89.apps.googleusercontent.com",
-      discoveryDocs: [discoveryUrl],
-      scope: SCOPE,
+      discoveryDocs:
+        "https://www.googleapis.com/discovery/v1/apis/youtube/v3/rest",
+      scope: "https://www.googleapis.com/auth/youtube",
       plugin_name: "chat",
     })
     .then(function () {
       GoogleAuth = gapi.auth2.getAuthInstance();
       GoogleAuth.isSignedIn.listen(updateSigninStatus);
       var user = GoogleAuth.currentUser.get();
-      setSigninStatus();
 
       $("#sign-in-button").click(function () {
         handleAuthClick();

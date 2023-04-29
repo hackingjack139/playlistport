@@ -30,19 +30,23 @@
         <div class="line-break"></div>
         <div class="playlist-preview-list"></div>
         <div class="line-break"></div>
-        <button type="submit" id="sign-in-button">Sign-In</button>
+        <button
+          type="submit"
+          id="sign-in-button"
+          onclick="authenticate().then(loadClient)"
+        >
+          Sign-In
+        </button>
+        <button onclick="authenticate().then(loadClient)">
+          authorize and load
+        </button>
+        <button onclick="execute()">execute</button>
         <button type="submit" id="convert-button">Convert</button>
       </div>
     </div>
 
-    <script src="index.js"></script>
     <script src="https://ajax.googleapis.com/ajax/libs/jquery/1.11.3/jquery.min.js"></script>
-    <script
-      async
-      defer
-      src="https://apis.google.com/js/api.js"
-      onload="this.onload=function(){};handleClientLoad()"
-      onreadystatechange="if (this.readyState === 'complete') this.onload()"
-    ></script>
+    <script src="https://apis.google.com/js/api.js"></script>
+    <script src="index.js"></script>
   </body>
 </html>
