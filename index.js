@@ -7,6 +7,7 @@ const ConvertBtn = document.querySelector("#convert-button");
 const signInBtn = document.querySelector("#sign-in-button");
 let bearerToken = "";
 let playlistName = "";
+let playlistDescription = "";
 let tracksList = "";
 const body = new URLSearchParams({
   grant_type: "client_credentials",
@@ -18,6 +19,7 @@ var GoogleAuth;
 var SCOPE = "https://www.googleapis.com/auth/youtube";
 var discoveryUrl =
   "https://www.googleapis.com/discovery/v1/youtube/drive/v3/rest";
+let youtubePlaylistID = "";
 
 function authenticate() {
   return gapi.auth2
@@ -52,9 +54,9 @@ function execute() {
       part: ["snippet,status"],
       resource: {
         snippet: {
-          title: "Sample playlist created via API",
-          description: "This is a sample playlist description.",
-          tags: ["sample playlist", "API call"],
+          title: playlistName,
+          description: playlistDescription,
+          // tags: ["sample playlist", "API call"],
           defaultLanguage: "en",
         },
         status: {
@@ -66,6 +68,21 @@ function execute() {
       function (response) {
         // Handle the results here (response.result has the parsed body).
         console.log("Response", response);
+        youtubePlaylistID = response.id;
+        ids.forEach((id) => {
+          return gapi.client.youtube.playlistItems.insert({
+            part: ["snippet"],
+            resource: {
+              snippet: {
+                playlistId: youtubePlaylistID,
+                resourceId: {
+                  kind: "youtube#video",
+                  videoId: id,
+                },
+              },
+            },
+          });
+        });
       },
       function (err) {
         console.error("Execute error", err);
@@ -151,6 +168,7 @@ PlaylistPreviewBtn.addEventListener("click", (event) => {
     .then((json) => {
       console.log(json);
       playlistName = json.name;
+      playlistDescription = json.description;
       tracks = json.tracks.items;
       console.log(tracks);
       tracks.forEach((element) => {
@@ -206,12 +224,14 @@ ConvertBtn.addEventListener("click", (event) => {
   });
   // console.log(queries);
 
-  // let ids = [];
-  // queries.forEach((query) => {
-  //   fetch(
-  //     `https://youtube.googleapis.com/youtube/v3/search?part=snippet&maxResults=1&key=${youtubeAPIKEY}&q=${query}`
-  //   )
-  //     .then((response) => response.json())
-  //     .then((json) => ids.push(json.items[0].id.videoId));
-  // });
+  let ids = [];
+  queries.forEach((query) => {
+    fetch(
+      `https://youtube.googleapis.com/youtube/v3/search?part=snippet&maxResults=1&key=${youtubeAPIKEY}&q=${query}`
+    )
+      .then((response) => response.json())
+      .then((json) => ids.push(json.items[0].id.videoId));
+  });
+
+  execute();
 });
