@@ -70,31 +70,31 @@ function execute(ids) {
         // Handle the results here (response.result has the parsed body).
         console.log("Response", response);
         youtubePlaylistID = response.result.id;
-        // ids.forEach((id) => {
-        //   return gapi.client.youtube.playlistItems
-        //     .insert({
-        //       part: "snippet",
-        //       resource: {
-        //         snippet: {
-        //           playlistId: String(youtubePlaylistID),
-        //           resourceId: {
-        //             kind: "youtube#video",
-        //             videoId: String(id),
-        //           },
-        //         },
-        //       },
-        //     })
-        //     .then(
-        //       function (response) {
-        //         // Handle the results here (response.result has the parsed body).
-        //         console.log("Response", response);
-        //       },
-        //       function (err) {
-        //         console.error("Execute error", err);
-        //       }
-        //     );
-        // });
-        return youtubePlaylistID;
+        ids.forEach((id) => {
+          return gapi.client.youtube.playlistItems
+            .insert({
+              part: "snippet",
+              resource: {
+                snippet: {
+                  playlistId: String(youtubePlaylistID),
+                  resourceId: {
+                    kind: "youtube#video",
+                    videoId: String(id),
+                  },
+                },
+              },
+            })
+            .then(
+              function (response) {
+                // Handle the results here (response.result has the parsed body).
+                console.log("Response", response);
+              },
+              function (err) {
+                console.error("Execute error", err);
+              }
+            );
+        });
+        // return youtubePlaylistID;
       },
       function (err) {
         console.error("Execute error", err);
@@ -210,28 +210,16 @@ ConvertBtn.addEventListener("click", (event) => {
 
   ids = [];
   queries.forEach((query) => {
-    return (
-      gapi.client.youtube.search
-        .list({
-          part: ["snippet"],
-          maxResults: 1,
-          q: query,
-        })
-        // .then(
-        //   function (response) {
-        //     // Handle the results here (response.result has the parsed body).
-        //     console.log("Response", response);
-        //   },
-        //   function (err) {
-        //     console.error("Execute error", err);
-        //   }
-        // );
-        .then((response) => console.log(response.result.items[0].id.videoId))
-    );
-    // .then((json) => ids.push(json.items[0].id.videoId));
+    return gapi.client.youtube.search
+      .list({
+        part: ["snippet"],
+        maxResults: 1,
+        q: query,
+      })
+      .then((response) => ids.push(response.result.items[0].id.videoId));
   });
 
-  console.log(ids);
+  execute(ids);
 
   // execute(ids).
   // execute2(ids[0], youtubePlaylistID);
