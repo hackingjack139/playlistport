@@ -20,6 +20,7 @@ var SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl";
 var discoveryUrl =
   "https://www.googleapis.com/discovery/v1/youtube/drive/v3/rest";
 let youtubePlaylistID = "";
+let ids = [];
 
 function authenticate() {
   return gapi.auth2
@@ -168,7 +169,7 @@ ConvertBtn.addEventListener("click", (event) => {
     queries.push(`${track.trackName} ${track.artistName} ${track.albumName}`);
   });
 
-  let ids = [];
+  ids = [];
   queries.forEach((query) => {
     fetch(
       `https://youtube.googleapis.com/youtube/v3/search?part=snippet&maxResults=1&key=${youtubeAPIKEY}&q=${query}`
