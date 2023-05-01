@@ -174,8 +174,7 @@ ConvertBtn.addEventListener("click", (event) => {
       `https://youtube.googleapis.com/youtube/v3/search?part=snippet&maxResults=1&key=${youtubeAPIKEY}&q=${query}`
     )
       .then((response) => response.json())
-      .then((json) => ids.push(json.items[0].id.videoId));
+      .then((json) => ids.push(json.items[0].id.videoId))
+      .then(execute());
   });
-
-  execute();
 });
