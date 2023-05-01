@@ -210,15 +210,18 @@ ConvertBtn.addEventListener("click", (event) => {
 
   ids = [];
   queries.forEach((query) => {
-    fetch(
-      `https://youtube.googleapis.com/youtube/v3/search?part=snippet&maxResults=1&key=${youtubeAPIKEY}&q=${query}`
-    )
+    return gapi.client.youtube.search
+      .list({
+        part: ["snippet"],
+        maxResults: 1,
+        q: query,
+      })
       .then((response) => response.json())
       .then((json) => ids.push(json.items[0].id.videoId));
   });
 
   console.log(ids);
 
-  youtubePlaylistID = execute(ids);
-  execute2(ids[0], youtubePlaylistID);
+  // execute(ids).
+  // execute2(ids[0], youtubePlaylistID);
 });
