@@ -94,6 +94,7 @@ function execute(ids) {
         //       }
         //     );
         // });
+        return youtubePlaylistID;
       },
       function (err) {
         console.error("Execute error", err);
@@ -101,7 +102,7 @@ function execute(ids) {
     );
 }
 
-function execute2(id) {
+function execute2(id, youtubePlaylistID) {
   console.log(id);
   console.log(youtubePlaylistID);
   return gapi.client.youtube.playlistItems
@@ -161,11 +162,11 @@ PlaylistPreviewBtn.addEventListener("click", (event) => {
   })
     .then((response) => response.json())
     .then((json) => {
-      console.log(json);
+      // console.log(json);
       playlistName = json.name;
       playlistDescription = json.description;
       tracks = json.tracks.items;
-      console.log(tracks);
+      // console.log(tracks);
       tracks.forEach((element) => {
         trackCount += 1;
         tracksList +=
@@ -216,6 +217,8 @@ ConvertBtn.addEventListener("click", (event) => {
       .then((json) => ids.push(json.items[0].id.videoId));
   });
 
-  execute(ids);
-  execute2(ids[0]);
+  console.log(ids);
+
+  youtubePlaylistID = execute(ids);
+  execute2(ids[0], youtubePlaylistID);
 });
