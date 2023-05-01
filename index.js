@@ -36,7 +36,7 @@ function authenticate() {
     );
 }
 function loadClient() {
-  gapi.client.setApiKey("AIzaSyBn8sMMw5T96ltiYkd_vuu6jkwvzYy_JFs");
+  // gapi.client.setApiKey("AIzaSyBn8sMMw5T96ltiYkd_vuu6jkwvzYy_JFs");
   return gapi.client
     .load("https://www.googleapis.com/discovery/v1/apis/youtube/v3/rest")
     .then(
