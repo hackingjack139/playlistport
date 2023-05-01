@@ -72,13 +72,13 @@ function execute(ids) {
         youtubePlaylistID = response.result.id;
         ids.forEach((id) => {
           return gapi.client.youtube.playlistItems.insert({
-            part: ["snippet"],
+            part: "snippet",
             resource: {
               snippet: {
-                playlistId: youtubePlaylistID,
+                playlistId: String(youtubePlaylistID),
                 resourceId: {
                   kind: "youtube#video",
-                  videoId: id,
+                  videoId: String(id),
                 },
               },
             },
