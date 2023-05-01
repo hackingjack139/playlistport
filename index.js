@@ -95,7 +95,7 @@ function execute(ids) {
             );
         });
         // return youtubePlaylistID;
-      }, 1000),
+      }, 3000),
       function (err) {
         console.error("Execute error", err);
       }
