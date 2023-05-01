@@ -66,7 +66,7 @@ function execute(ids) {
       },
     })
     .then(
-      setTimeout(function (response) {
+      function (response) {
         // Handle the results here (response.result has the parsed body).
         console.log("Response", response);
         youtubePlaylistID = response.result.id;
@@ -95,7 +95,7 @@ function execute(ids) {
             );
         });
         // return youtubePlaylistID;
-      }, 3000),
+      },
       function (err) {
         console.error("Execute error", err);
       }
