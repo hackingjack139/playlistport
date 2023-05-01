@@ -16,7 +16,7 @@ const body = new URLSearchParams({
 });
 const youtubeAPIKEY = `AIzaSyBn8sMMw5T96ltiYkd_vuu6jkwvzYy_JFs`;
 var GoogleAuth;
-var SCOPE = "https://www.googleapis.com/auth/youtube";
+var SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl";
 var discoveryUrl =
   "https://www.googleapis.com/discovery/v1/youtube/drive/v3/rest";
 let youtubePlaylistID = "";
@@ -97,51 +97,6 @@ gapi.load("client:auth2", function () {
   });
 });
 
-function initClient() {
-  gapi.client
-    .init({
-      apiKey: "AIzaSyBn8sMMw5T96ltiYkd_vuu6jkwvzYy_JFs",
-      clientId:
-        "884856176643-n26ef0ohcm9tl1qufa625m2a8khbju89.apps.googleusercontent.com",
-      discoveryDocs:
-        "https://www.googleapis.com/discovery/v1/apis/youtube/v3/rest",
-      scope: "https://www.googleapis.com/auth/youtube",
-      plugin_name: "chat",
-    })
-    .then(function () {
-      GoogleAuth = gapi.auth2.getAuthInstance();
-      GoogleAuth.isSignedIn.listen(updateSigninStatus);
-      var user = GoogleAuth.currentUser.get();
-
-      $("#sign-in-button").click(function () {
-        handleAuthClick();
-      });
-    });
-}
-
-function handleAuthClick() {
-  GoogleAuth.signIn();
-}
-
-function setSigninStatus() {
-  var user = GoogleAuth.currentUser.get();
-  var isAuthorized = user.hasGrantedScopes(SCOPE);
-  if (isAuthorized) {
-    $("#sign-in-button").style.display = "none";
-    getUserInfo();
-  } else {
-    $("#sign-in-button").html("Sign In/Authorize");
-  }
-}
-
-function updateSigninStatus() {
-  setSigninStatus();
-}
-
-function getUserInfo() {
-  console.log(user);
-}
-
 fetch("https://accounts.spotify.com/api/token", {
   method: "POST",
   body: body,
@@ -198,7 +153,6 @@ PlaylistPreviewBtn.addEventListener("click", (event) => {
 });
 
 ConvertBtn.addEventListener("click", (event) => {
-  // handleAuthClick();
   let playlistData = [];
   tracks.forEach((element) => {
     // console.log(element.track.name);
@@ -234,5 +188,5 @@ ConvertBtn.addEventListener("click", (event) => {
       .then((json) => ids.push(json.items[0].id.videoId));
   });
 
-  // execute();
+  execute();
 });
