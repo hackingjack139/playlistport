@@ -71,18 +71,28 @@ function execute(ids) {
         console.log("Response", response);
         youtubePlaylistID = response.result.id;
         ids.forEach((id) => {
-          return gapi.client.youtube.playlistItems.insert({
-            part: "snippet",
-            resource: {
-              snippet: {
-                playlistId: String(youtubePlaylistID),
-                resourceId: {
-                  kind: "youtube#video",
-                  videoId: String(id),
+          return gapi.client.youtube.playlistItems
+            .insert({
+              part: "snippet",
+              resource: {
+                snippet: {
+                  playlistId: String(youtubePlaylistID),
+                  resourceId: {
+                    kind: "youtube#video",
+                    videoId: String(id),
+                  },
                 },
               },
-            },
-          });
+            })
+            .then(
+              function (response) {
+                // Handle the results here (response.result has the parsed body).
+                console.log("Response", response);
+              },
+              function (err) {
+                console.error("Execute error", err);
+              }
+            );
         });
       },
       function (err) {
