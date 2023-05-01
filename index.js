@@ -93,6 +93,7 @@ gapi.load("client:auth2", function () {
   gapi.auth2.init({
     client_id:
       "884856176643-n26ef0ohcm9tl1qufa625m2a8khbju89.apps.googleusercontent.com",
+    plugin_name: "chat",
   });
 });
 
