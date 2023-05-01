@@ -69,7 +69,7 @@ function execute(ids) {
       function (response) {
         // Handle the results here (response.result has the parsed body).
         console.log("Response", response);
-        youtubePlaylistID = response.id;
+        youtubePlaylistID = response.result.id;
         ids.forEach((id) => {
           return gapi.client.youtube.playlistItems.insert({
             part: ["snippet"],
