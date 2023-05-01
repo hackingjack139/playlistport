@@ -49,7 +49,7 @@ function loadClient() {
     );
 }
 // Make sure the client is loaded and sign-in is complete before calling this method.
-function execute() {
+function execute(ids) {
   return gapi.client.youtube.playlists
     .insert({
       part: ["snippet,status"],
@@ -176,6 +176,6 @@ ConvertBtn.addEventListener("click", (event) => {
     )
       .then((response) => response.json())
       .then((json) => ids.push(json.items[0].id.videoId))
-      .then(execute());
+      .then(execute(ids));
   });
 });
