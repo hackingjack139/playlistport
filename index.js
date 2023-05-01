@@ -168,17 +168,6 @@ ConvertBtn.addEventListener("click", (event) => {
     queries.push(`${track.trackName} ${track.artistName} ${track.albumName}`);
   });
 
-  var request = gapi.client.request({
-    method: "GET",
-    path: "/drive/v3/about",
-    params: { fields: "user" },
-  });
-  // Execute the API request.
-  request.execute(function (response) {
-    console.log(response);
-  });
-  // console.log(queries);
-
   let ids = [];
   queries.forEach((query) => {
     fetch(
