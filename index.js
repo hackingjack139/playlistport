@@ -197,7 +197,7 @@ PlaylistPreviewBtn.addEventListener("click", (event) => {
 });
 
 ConvertBtn.addEventListener("click", (event) => {
-  handleAuthClick();
+  // handleAuthClick();
   let playlistData = [];
   tracks.forEach((element) => {
     // console.log(element.track.name);
