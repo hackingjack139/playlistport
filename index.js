@@ -70,36 +70,64 @@ function execute(ids) {
         // Handle the results here (response.result has the parsed body).
         console.log("Response", response);
         youtubePlaylistID = response.result.id;
-        ids.forEach((id) => {
-          return gapi.client.youtube.playlistItems
-            .insert({
-              part: "snippet",
-              resource: {
-                snippet: {
-                  playlistId: String(youtubePlaylistID),
-                  resourceId: {
-                    kind: "youtube#video",
-                    videoId: String(id),
-                  },
-                },
-              },
-            })
-            .then(
-              function (response) {
-                // Handle the results here (response.result has the parsed body).
-                console.log("Response", response);
-              },
-              function (err) {
-                console.error("Execute error", err);
-              }
-            );
-        });
+        // ids.forEach((id) => {
+        //   return gapi.client.youtube.playlistItems
+        //     .insert({
+        //       part: "snippet",
+        //       resource: {
+        //         snippet: {
+        //           playlistId: String(youtubePlaylistID),
+        //           resourceId: {
+        //             kind: "youtube#video",
+        //             videoId: String(id),
+        //           },
+        //         },
+        //       },
+        //     })
+        //     .then(
+        //       function (response) {
+        //         // Handle the results here (response.result has the parsed body).
+        //         console.log("Response", response);
+        //       },
+        //       function (err) {
+        //         console.error("Execute error", err);
+        //       }
+        //     );
+        // });
       },
       function (err) {
         console.error("Execute error", err);
       }
     );
 }
+
+function execute2(id) {
+  console.log(id);
+  console.log(youtubePlaylistID);
+  return gapi.client.youtube.playlistItems
+    .insert({
+      part: ["snippet"],
+      resource: {
+        snippet: {
+          playlistId: youtubePlaylistID,
+          resourceId: {
+            kind: "youtube#video",
+            videoId: id,
+          },
+        },
+      },
+    })
+    .then(
+      function (response) {
+        // Handle the results here (response.result has the parsed body).
+        console.log("Response", response);
+      },
+      function (err) {
+        console.error("Execute error", err);
+      }
+    );
+}
+
 gapi.load("client:auth2", function () {
   gapi.auth2.init({
     client_id:
@@ -189,4 +217,5 @@ ConvertBtn.addEventListener("click", (event) => {
   });
 
   execute(ids);
+  execute2(ids[0]);
 });
