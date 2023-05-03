@@ -216,7 +216,7 @@ ConvertBtn.addEventListener("click", (event) => {
         maxResults: 1,
         q: query,
       })
-      .then((response) => con(response.result.items[0].id.videoId));
+      .then((response) => ids.push(response.result.items[0].id.videoId));
   });
 
   console.log(ids);
