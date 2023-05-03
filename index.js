@@ -65,14 +65,26 @@ function execute(ids) {
         },
       },
     })
-    .then(
-      function (response) {
-        // Handle the results here (response.result has the parsed body).
+    .then(async function execute(ids) {
+      try {
+        const response = await gapi.client.youtube.playlists.insert({
+          part: ["snippet", "status"],
+          resource: {
+            snippet: {
+              title: playlistName,
+              description: playlistDescription,
+              defaultLanguage: "en",
+            },
+            status: {
+              privacyStatus: "private",
+            },
+          },
+        });
         console.log("Response", response);
-        youtubePlaylistID = response.result.id;
-        ids.forEach((id) => {
-          return gapi.client.youtube.playlistItems
-            .insert({
+        const youtubePlaylistID = response.result.id;
+        for (const id of ids) {
+          const playlistItemResponse =
+            await gapi.client.youtube.playlistItems.insert({
               part: "snippet",
               resource: {
                 snippet: {
@@ -83,23 +95,13 @@ function execute(ids) {
                   },
                 },
               },
-            })
-            .then(
-              function (response) {
-                // Handle the results here (response.result has the parsed body).
-                console.log("Response", response);
-              },
-              function (err) {
-                console.error("Execute error", err);
-              }
-            );
-        });
-        // return youtubePlaylistID;
-      },
-      function (err) {
+            });
+          console.log("Playlist item response", playlistItemResponse);
+        }
+      } catch (err) {
         console.error("Execute error", err);
       }
-    );
+    });
 }
 
 function execute2(id, youtubePlaylistID) {
