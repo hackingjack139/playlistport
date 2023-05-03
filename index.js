@@ -209,16 +209,17 @@ ConvertBtn.addEventListener("click", (event) => {
   });
 
   ids = [];
-  queries.forEach((query) => {
-    return gapi.client.youtube.search
-      .list({
-        part: ["snippet"],
-        maxResults: 1,
-        q: query,
-      })
-      .then((response) => console.log(response.result.items[0].id.videoId));
-  });
-  // .then(console.log(ids));
+  queries
+    .forEach((query) => {
+      return gapi.client.youtube.search
+        .list({
+          part: ["snippet"],
+          maxResults: 1,
+          q: query,
+        })
+        .then((response) => ids.push(response.result.items[0].id.videoId));
+    })
+    .then(console.log(ids));
 
   // execute(ids);
 
