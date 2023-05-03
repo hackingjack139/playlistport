@@ -219,9 +219,11 @@ ConvertBtn.addEventListener("click", (event) => {
         })
         .then((response) => response.result.items[0].id.videoId);
     })
-  ).then((ids) => console.log(ids));
+  ).then((ids) => {
+    console.log(ids);
+    execute(ids);
+  });
 
-  // console.log(ids);
   // execute(ids);
 
   // execute(ids).
