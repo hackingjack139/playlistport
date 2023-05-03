@@ -49,59 +49,42 @@ function loadClient() {
     );
 }
 // Make sure the client is loaded and sign-in is complete before calling this method.
-function execute(ids) {
-  return gapi.client.youtube.playlists
-    .insert({
-      part: ["snippet,status"],
+async function execute(ids) {
+  try {
+    const response = await gapi.client.youtube.playlists.insert({
+      part: ["snippet", "status"],
       resource: {
         snippet: {
           title: playlistName,
           description: playlistDescription,
-          // tags: ["sample playlist", "API call"],
           defaultLanguage: "en",
         },
         status: {
           privacyStatus: "private",
         },
       },
-    })
-    .then(async function execute(ids) {
-      try {
-        const response = await gapi.client.youtube.playlists.insert({
-          part: ["snippet", "status"],
+    });
+    console.log("Response", response);
+    const youtubePlaylistID = response.result.id;
+    for (const id of ids) {
+      const playlistItemResponse =
+        await gapi.client.youtube.playlistItems.insert({
+          part: "snippet",
           resource: {
             snippet: {
-              title: playlistName,
-              description: playlistDescription,
-              defaultLanguage: "en",
-            },
-            status: {
-              privacyStatus: "private",
+              playlistId: String(youtubePlaylistID),
+              resourceId: {
+                kind: "youtube#video",
+                videoId: String(id),
+              },
             },
           },
         });
-        console.log("Response", response);
-        const youtubePlaylistID = response.result.id;
-        for (const id of ids) {
-          const playlistItemResponse =
-            await gapi.client.youtube.playlistItems.insert({
-              part: "snippet",
-              resource: {
-                snippet: {
-                  playlistId: String(youtubePlaylistID),
-                  resourceId: {
-                    kind: "youtube#video",
-                    videoId: String(id),
-                  },
-                },
-              },
-            });
-          console.log("Playlist item response", playlistItemResponse);
-        }
-      } catch (err) {
-        console.error("Execute error", err);
-      }
-    });
+      console.log("Playlist item response", playlistItemResponse);
+    }
+  } catch (err) {
+    console.error("Execute error", err);
+  }
 }
 
 function execute2(id, youtubePlaylistID) {
