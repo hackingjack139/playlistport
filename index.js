@@ -86,33 +86,7 @@ async function execute(ids) {
   } catch (err) {
     console.error("Execute error", err);
   }
-}
-
-function execute2(id, youtubePlaylistID) {
-  console.log(id);
-  console.log(youtubePlaylistID);
-  return gapi.client.youtube.playlistItems
-    .insert({
-      part: ["snippet"],
-      resource: {
-        snippet: {
-          playlistId: youtubePlaylistID,
-          resourceId: {
-            kind: "youtube#video",
-            videoId: id,
-          },
-        },
-      },
-    })
-    .then(
-      function (response) {
-        // Handle the results here (response.result has the parsed body).
-        console.log("Response", response);
-      },
-      function (err) {
-        console.error("Execute error", err);
-      }
-    );
+  console.log("Youtube playlist ID: " + youtubePlaylistID);
 }
 
 gapi.load("client:auth2", function () {
@@ -222,10 +196,16 @@ ConvertBtn.addEventListener("click", (event) => {
     })
   ).then((ids) => {
     console.log(ids);
-    execute(ids);
-    document.querySelector("#successful a").href =
-      "youtube.com/playlist?list=" + youtubePlaylistID;
-    document.querySelector("#successful").style.display = "block";
+    execute(ids)
+      .then((youtubePlaylistID) => {
+        console.log("Playlist created with ID:", youtubePlaylistID);
+        document.querySelector("#successful a").href =
+          "youtube.com/playlist?list=" + youtubePlaylistID;
+        document.querySelector("#successful").style.display = "flex";
+      })
+      .catch((err) => {
+        console.error("Error while creating playlist:", err);
+      });
   });
 
   // execute(ids);
