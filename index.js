@@ -189,6 +189,7 @@ ConvertBtn.addEventListener("click", (event) => {
 
   const selectedTracks = [];
   SongCheckboxes = document.getElementsByClassName("selected-tracks");
+  console.log(SongCheckboxes);
   SongCheckboxes.forEach((checkbox) => {
     if (checkbox.checked) {
       const trackName = checkbox.parentNode
