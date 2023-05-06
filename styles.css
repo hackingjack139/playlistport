@@ -123,6 +123,7 @@ body {
 
   display: grid;
   place-content: center;
+  background-color: white;
 }
 
 .selected-tracks:checked {
