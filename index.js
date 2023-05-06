@@ -3,6 +3,7 @@ const PlaylistLink = document.querySelector("#playlist-link");
 const PlaylistPreviewList = document.getElementsByClassName(
   "playlist-preview-list"
 );
+let SongCheckboxes;
 const ConvertBtn = document.querySelector("#convert-button");
 const signInBtn = document.querySelector("#sign-in-button");
 let bearerToken = "";
@@ -155,8 +156,7 @@ PlaylistPreviewBtn.addEventListener("click", (event) => {
       tracks.forEach((element) => {
         trackCount += 1;
         tracksList +=
-          `<span><input type="checkbox"` +
-          `name="selected-tracks" checked><img src="` +
+          `<span><input type="checkbox" class="selected-tracks" name="selected-tracks" checked><img src="` +
           element.track.album.images[2].url +
           `" alt=""></img>&emsp;` +
           element.track.name +
@@ -187,8 +187,20 @@ ConvertBtn.addEventListener("click", (event) => {
     });
   });
 
+  const selectedTracks = [];
+  SongCheckboxes = document.getElementsByClassName("selected-tracks");
+  SongCheckboxes.forEach((checkbox) => {
+    if (checkbox.checked) {
+      const trackName = checkbox.parentNode
+        .querySelector("span")
+        .textContent.trim();
+      selectedTracks.push(trackName);
+    }
+  });
+  console.log(selectedTracks);
+
   let queries = [];
-  playlistData.forEach((track) => {
+  selectedTracks.forEach((track) => {
     queries.push(`${track.trackName} ${track.artistName} ${track.albumName}`);
   });
 

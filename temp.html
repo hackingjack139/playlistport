@@ -1,91 +1,74 @@
-<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Document</title>
-  </head>
-  <body>
-    <script src="https://apis.google.com/js/api.js"></script>
-    <script>
-      /**
-       * Sample JavaScript code for youtube.playlists.insert
-       * See instructions for running APIs Explorer code samples locally:
-       * https://developers.google.com/explorer-help/code-samples#javascript
-       */
+<div class="checkbox-wrapper-3">
+  <input type="checkbox" id="cbx-3" />
+  <label for="cbx-3" class="toggle"><span></span></label>
+</div>
 
-      function authenticate() {
-        return gapi.auth2
-          .getAuthInstance()
-          .signIn({
-            scope: "https://www.googleapis.com/auth/youtube.force-ssl",
-          })
-          .then(
-            function () {
-              console.log("Sign-in successful");
-            },
-            function (err) {
-              console.error("Error signing in", err);
-            }
-          );
-      }
-      function loadClient() {
-        gapi.client.setApiKey("AIzaSyBn8sMMw5T96ltiYkd_vuu6jkwvzYy_JFs");
-        return gapi.client
-          .load("https://www.googleapis.com/discovery/v1/apis/youtube/v3/rest")
-          .then(
-            function () {
-              console.log("GAPI client loaded for API");
-            },
-            function (err) {
-              console.error("Error loading GAPI client for API", err);
-            }
-          );
-      }
+<style>
+  .checkbox-wrapper-3 input[type="checkbox"] {
+    visibility: hidden;
+    display: none;
+  }
 
-      function execute() {
-        return gapi.client.youtube.playlists
-          .insert({
-            part: ["snippet,status"],
-            resource: {
-              snippet: {
-                title: "Sample playlist created via API",
-                description: "This is a sample playlist description.",
-                tags: ["sample playlist", "API call"],
-                defaultLanguage: "en",
-              },
-              status: {
-                privacyStatus: "private",
-              },
-            },
-          })
-          .then(
-            function (response) {
-              // Handle the results here (response.result has the parsed body).
-              console.log("Response", response);
-            },
-            function (err) {
-              console.error("Execute error", err);
-            }
-          );
-      }
+  .checkbox-wrapper-3 .toggle {
+    position: relative;
+    display: block;
+    width: 40px;
+    height: 20px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transform: translate3d(0, 0, 0);
+  }
+  .checkbox-wrapper-3 .toggle:before {
+    content: "";
+    position: relative;
+    top: 3px;
+    left: 3px;
+    width: 34px;
+    height: 14px;
+    display: block;
+    background: #9a9999;
+    border-radius: 8px;
+    transition: background 0.2s ease;
+  }
+  .checkbox-wrapper-3 .toggle span {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 20px;
+    height: 20px;
+    display: block;
+    background: white;
+    border-radius: 10px;
+    box-shadow: 0 3px 8px rgba(154, 153, 153, 0.5);
+    transition: all 0.2s ease;
+  }
+  .checkbox-wrapper-3 .toggle span:before {
+    content: "";
+    position: absolute;
+    display: block;
+    margin: -18px;
+    width: 56px;
+    height: 56px;
+    background: rgba(79, 46, 220, 0.5);
+    border-radius: 50%;
+    transform: scale(0);
+    opacity: 1;
+    pointer-events: none;
+  }
 
-      gapi.load("client:auth2", function () {
-        gapi.auth2.init({
-          client_id:
-            "884856176643-n26ef0ohcm9tl1qufa625m2a8khbju89.apps.googleusercontent.com",
-          plugin_name: "chat",
-        });
-      });
-    </script>
-    <button onclick="authenticate().then(loadClient)">
-      authorize and load
-    </button>
-    <button onclick="execute()">execute</button>
-  </body>
-</html>
-
-gapi.client.youtube.playlistItems.insert({ "part": [ "snippet" ], "resource": {
-"snippet": { "playlistId": "PLRedBwzMa8Rg4HosCwzace2bYm3RIkiJl", "resourceId": {
-"kind": "youtube#video", "videoId": "147LiQhzD_A" } } }
+  .checkbox-wrapper-3 #cbx-3:checked + .toggle:before {
+    background: #947ada;
+  }
+  .checkbox-wrapper-3 #cbx-3:checked + .toggle span {
+    background: #4f2edc;
+    transform: translateX(20px);
+    transition: all 0.2s cubic-bezier(0.8, 0.4, 0.3, 1.25),
+      background 0.15s ease;
+    box-shadow: 0 3px 8px rgba(79, 46, 220, 0.2);
+  }
+  .checkbox-wrapper-3 #cbx-3:checked + .toggle span:before {
+    transform: scale(1);
+    opacity: 0;
+    transition: all 0.4s ease;
+  }
+</style>
