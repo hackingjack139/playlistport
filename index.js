@@ -86,7 +86,7 @@ async function execute(ids) {
   } catch (err) {
     console.error("Execute error", err);
   }
-  console.log("Youtube playlist ID: " + youtubePlaylistID);
+  return youtubePlaylistID;
 }
 
 gapi.load("client:auth2", function () {
