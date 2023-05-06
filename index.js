@@ -156,7 +156,9 @@ PlaylistPreviewBtn.addEventListener("click", (event) => {
       tracks.forEach((element) => {
         trackCount += 1;
         tracksList +=
-          `<span><input type="checkbox" class="selected-tracks" name="selected-tracks" checked><img src="` +
+          `<span><input type="checkbox" class="selected-tracks" name="selected-tracks" checked album-name="` +
+          element.track.album.name +
+          `"><img src="` +
           element.track.album.images[2].url +
           `" alt=""></img>&emsp;` +
           element.track.name +
@@ -192,9 +194,10 @@ ConvertBtn.addEventListener("click", (event) => {
   let i = 0;
   while (i < SongCheckboxes.length) {
     if (SongCheckboxes[i].checked) {
-      const trackName = SongCheckboxes[i].parentNode
-        .querySelector("span")
-        .textContent.trim();
+      const trackName =
+        SongCheckboxes[i].parentNode.textContent.trim() +
+        " " +
+        SongCheckboxes[i].getAttribute("album-name");
       selectedTracks.push(trackName);
     }
     i++;
