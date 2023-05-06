@@ -189,15 +189,16 @@ ConvertBtn.addEventListener("click", (event) => {
 
   const selectedTracks = [];
   SongCheckboxes = document.getElementsByClassName("selected-tracks");
-  console.log(SongCheckboxes);
-  SongCheckboxes.forEach((checkbox) => {
-    if (checkbox.checked) {
-      const trackName = checkbox.parentNode
+  let i = 0;
+  while (i < SongCheckboxes.length) {
+    if (SongCheckboxes[i].checked) {
+      const trackName = SongCheckboxes[i].parentNode
         .querySelector("span")
         .textContent.trim();
       selectedTracks.push(trackName);
     }
-  });
+    i++;
+  }
   console.log(selectedTracks);
 
   let queries = [];
