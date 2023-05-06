@@ -66,7 +66,7 @@ async function execute(ids) {
       },
     });
     console.log("Response", response);
-    const youtubePlaylistID = response.result.id;
+    youtubePlaylistID = response.result.id;
     for (const id of ids) {
       const playlistItemResponse =
         await gapi.client.youtube.playlistItems.insert({
