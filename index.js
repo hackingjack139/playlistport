@@ -155,9 +155,8 @@ PlaylistPreviewBtn.addEventListener("click", (event) => {
       tracks.forEach((element) => {
         trackCount += 1;
         tracksList +=
-          `<span><input type="checkbox" class="selected-tracks track` +
-          trackCount +
-          `" name="selected-tracks" checked><img src="` +
+          `<span><input type="checkbox"` +
+          `name="selected-tracks" checked><img src="` +
           element.track.album.images[2].url +
           `" alt=""></img>&emsp;` +
           element.track.name +
