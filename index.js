@@ -180,7 +180,8 @@ ConvertBtn.addEventListener("click", (event) => {
 
   let queries = [];
   selectedTracks.forEach((track) => {
-    queries.push(`${track.trackName} ${track.artistName} ${track.albumName}`);
+    // queries.push(`${track.trackName} ${track.artistName} ${track.albumName}`);
+    queries.push(track);
   });
 
   ids = [];
@@ -200,7 +201,7 @@ ConvertBtn.addEventListener("click", (event) => {
       .then((youtubePlaylistID) => {
         console.log("Playlist created with ID:", youtubePlaylistID);
         document.querySelector("#successful a").href =
-          "youtube.com/playlist?list=" + youtubePlaylistID;
+          "https://www.youtube.com/playlist?list=" + youtubePlaylistID;
         document.querySelector("#successful").style.display = "flex";
       })
       .catch((err) => {
