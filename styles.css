@@ -124,6 +124,7 @@ body {
   display: grid;
   place-content: center;
   background-color: white;
+  color: black;
 }
 
 .selected-tracks:checked {
@@ -186,6 +187,27 @@ body {
   margin-bottom: 30px;
   margin-left: 5px;
   margin-right: 5px;
+}
+
+#successful {
+  padding-left: 15px;
+  padding-right: 15px;
+  height: 46px;
+  display: none;
+  align-items: center;
+  border: 2px solid #2d132c;
+  border-radius: 15px;
+  background-color: #801336;
+  margin-top: 25px;
+  font-size: medium;
+}
+
+#successful a {
+  color: #c72c41;
+}
+
+#successful a:visited {
+  color: #2d132c;
 }
 
 .first-color {

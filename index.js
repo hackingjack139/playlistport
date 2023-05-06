@@ -223,6 +223,9 @@ ConvertBtn.addEventListener("click", (event) => {
   ).then((ids) => {
     console.log(ids);
     execute(ids);
+    document.querySelector("#successful a").href =
+      "youtube.com/playlist?list=" + youtubePlaylistID;
+    document.querySelector("#successful").style.display = "block";
   });
 
   // execute(ids);
