@@ -12,10 +12,10 @@ let playlistDescription = "";
 let tracksList = "";
 const body = new URLSearchParams({
   grant_type: "client_credentials",
-  client_id: "5face390f7834f58a1a53d9fc62bff3e",
-  client_secret: "d5a3711c296549b3b4fdc1dfe0dd4748",
+  client_id: "",
+  client_secret: "",
 });
-const youtubeAPIKEY = `AIzaSyBn8sMMw5T96ltiYkd_vuu6jkwvzYy_JFs`;
+const youtubeAPIKEY = ``;
 var GoogleAuth;
 var SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl";
 var discoveryUrl =
