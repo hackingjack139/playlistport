@@ -9,42 +9,94 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Rubik&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
   </head>
 
   <body>
-    <div id="navbar">
-      <span>PlaylistPort</span>
-    </div>
+    <header id="navbar">
+      <span class="brand">PlaylistPort</span>
+    </header>
 
-    <div id="main">
-      <div id="content">
-        <input type="text" name="playlist-link" id="playlist-link" />
-        <button type="submit" id="playlist-preview">Preview</button>
-        <div class="line-break"></div>
-        <div class="playlist-name">
-          <h2>Playlist Name here</h2>
+    <main id="main">
+      <section id="content">
+        <p class="tagline">Move your playlists from one music service to another.</p>
+
+        <div class="transfer">
+          <label class="field">
+            <span>From</span>
+            <select id="source-provider">
+              <optgroup label="Available">
+                <option value="spotify">Spotify</option>
+                <option value="youtube">YouTube Music</option>
+                <option value="tidal">Tidal</option>
+                <option value="jellyfin">Jellyfin</option>
+                <option value="plexamp">Plex</option>
+              </optgroup>
+              <optgroup label="Coming soon">
+                <option value="apple" disabled>Apple Music</option>
+                <option value="deezer" disabled>Deezer</option>
+                <option value="soundcloud" disabled>SoundCloud</option>
+                <option value="qobuz" disabled>Qobuz</option>
+                <option value="netease" disabled>NetEase Cloud Music</option>
+                <option value="audiomack" disabled>Audiomack</option>
+              </optgroup>
+            </select>
+          </label>
+          <span class="transfer-arrow">→</span>
+          <label class="field">
+            <span>To</span>
+            <select id="dest-provider">
+              <optgroup label="Available">
+                <option value="youtube">YouTube Music</option>
+                <option value="spotify">Spotify</option>
+                <option value="tidal">Tidal</option>
+                <option value="jellyfin">Jellyfin</option>
+                <option value="plexamp">Plex</option>
+              </optgroup>
+              <optgroup label="Coming soon">
+                <option value="apple" disabled>Apple Music</option>
+                <option value="deezer" disabled>Deezer</option>
+                <option value="soundcloud" disabled>SoundCloud</option>
+                <option value="qobuz" disabled>Qobuz</option>
+                <option value="netease" disabled>NetEase Cloud Music</option>
+                <option value="audiomack" disabled>Audiomack</option>
+              </optgroup>
+            </select>
+          </label>
         </div>
-        <div class="line-break"></div>
-        <div class="playlist-preview-list"></div>
-        <div class="line-break"></div>
-        <button
-          type="submit"
-          id="sign-in-button"
-          onclick="authenticate().then(loadClient)"
-        >
-          Sign-In
-        </button>
-        <button type="submit" id="convert-button">Convert</button>
-        <div class="line-break"></div>
-        <div class="line-break"></div>
-        <div id="successful">
-          <a href="">Playlist</a>
+
+        <div id="jellyfin-config">
+          <input
+            type="text"
+            id="jellyfin-server"
+            placeholder="Jellyfin server URL (e.g. http://192.168.1.10:8096)"
+          />
+          <div class="jellyfin-credentials">
+            <input type="text" id="jellyfin-username" placeholder="Username" />
+            <input
+              type="password"
+              id="jellyfin-password"
+              placeholder="Password"
+            />
+          </div>
         </div>
-      </div>
-    </div>
+
+        <button type="submit" id="load-button">Log in and load playlists</button>
+
+        <label id="owned-filter">
+          <input type="checkbox" id="owned-only" />
+          Only playlists I created
+        </label>
+
+        <div id="playlist-list"></div>
+
+        <button type="submit" id="migrate-button">Migrate selected</button>
+
+        <div id="results"></div>
+      </section>
+    </main>
 
     <script src="https://ajax.googleapis.com/ajax/libs/jquery/1.11.3/jquery.min.js"></script>
     <script src="https://apis.google.com/js/api.js"></script>
