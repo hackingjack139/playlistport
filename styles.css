@@ -66,6 +66,24 @@ body {
   font-size: 15px;
 }
 
+.service-icons {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 20px;
+}
+
+.service-icons img {
+  width: 22px;
+  height: 22px;
+  opacity: 0.85;
+  transition: opacity 0.15s ease;
+}
+
+.service-icons img:hover {
+  opacity: 1;
+}
+
 .transfer {
   display: flex;
   align-items: flex-end;
