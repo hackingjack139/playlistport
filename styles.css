@@ -375,6 +375,12 @@ button:disabled {
   gap: 8px;
 }
 
+#migrate-status {
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+
 .result {
   flex-shrink: 0;
   padding: 12px 14px;
@@ -382,6 +388,25 @@ button:disabled {
   border: 1px solid var(--border);
   border-radius: 12px;
   font-size: 14px;
+  color: var(--muted);
+}
+
+.result-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.result-count {
+  flex-shrink: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.result-missing {
+  margin-top: 6px;
+  font-size: 13px;
   color: var(--muted);
 }
 

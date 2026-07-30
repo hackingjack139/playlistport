@@ -5,6 +5,7 @@ const ownedFilterEl = document.querySelector("#owned-filter");
 const ownedOnlyCheckbox = document.querySelector("#owned-only");
 const playlistListEl = document.querySelector("#playlist-list");
 const migrateButton = document.querySelector("#migrate-button");
+const migrateStatus = document.querySelector("#migrate-status");
 const resultsEl = document.querySelector("#results");
 
 let spotifyToken = "";
@@ -180,6 +181,10 @@ async function readSpotifyTracks(id) {
     }));
 }
 
+function trackLabel(track) {
+  return track.artist ? track.title + " by " + track.artist : track.title;
+}
+
 async function createSpotifyPlaylist(name, description, tracks) {
   const me = await (
     await fetch("https://api.spotify.com/v1/me", { headers: spotifyHeaders() })
@@ -196,6 +201,7 @@ async function createSpotifyPlaylist(name, description, tracks) {
     })
   ).json();
   const uris = [];
+  const unmatched = [];
   for (const track of tracks) {
     const query = track.isrc
       ? "isrc:" + track.isrc
@@ -211,6 +217,8 @@ async function createSpotifyPlaylist(name, description, tracks) {
       search.tracks && search.tracks.items[0] ? search.tracks.items[0].uri : "";
     if (uri) {
       uris.push(uri);
+    } else {
+      unmatched.push(trackLabel(track));
     }
   }
   for (let i = 0; i < uris.length; i += 100) {
@@ -223,7 +231,12 @@ async function createSpotifyPlaylist(name, description, tracks) {
       }
     );
   }
-  return created.external_urls.spotify;
+  return {
+    url: created.external_urls.spotify,
+    matched: uris.length,
+    total: tracks.length,
+    unmatched: unmatched,
+  };
 }
 
 async function listYouTubePlaylists() {
@@ -287,6 +300,8 @@ async function createYouTubePlaylist(name, description, tracks) {
     },
   });
   const playlistId = response.result.id;
+  let matched = 0;
+  const unmatched = [];
   for (const track of tracks) {
     const query = track.title + " " + track.artist;
     const search = await gapi.client.youtube.search.list({
@@ -296,6 +311,7 @@ async function createYouTubePlaylist(name, description, tracks) {
     });
     const videoId = search.result.items[0]?.id?.videoId;
     if (!videoId) {
+      unmatched.push(trackLabel(track));
       continue;
     }
     await gapi.client.youtube.playlistItems.insert({
@@ -307,8 +323,14 @@ async function createYouTubePlaylist(name, description, tracks) {
         },
       },
     });
+    matched++;
   }
-  return "https://www.youtube.com/playlist?list=" + playlistId;
+  return {
+    url: "https://www.youtube.com/playlist?list=" + playlistId,
+    matched: matched,
+    total: tracks.length,
+    unmatched: unmatched,
+  };
 }
 
 function tidalHeaders(jsonBody) {
@@ -427,10 +449,13 @@ async function createTidalPlaylist(name, description, tracks) {
   ).json();
   const playlistId = created.data.id;
   const ids = [];
+  const unmatched = [];
   for (const track of tracks) {
     const trackId = await findTidalTrackId(track);
     if (trackId) {
       ids.push(trackId);
+    } else {
+      unmatched.push(trackLabel(track));
     }
   }
   for (let i = 0; i < ids.length; i += 20) {
@@ -452,7 +477,12 @@ async function createTidalPlaylist(name, description, tracks) {
       }
     );
   }
-  return "https://tidal.com/playlist/" + playlistId;
+  return {
+    url: "https://tidal.com/playlist/" + playlistId,
+    matched: ids.length,
+    total: tracks.length,
+    unmatched: unmatched,
+  };
 }
 
 function jellyfinAuthValue() {
@@ -538,6 +568,7 @@ async function readJellyfinTracks(id) {
 
 async function createJellyfinPlaylist(name, description, tracks) {
   const ids = [];
+  const unmatched = [];
   for (const track of tracks) {
     const json = await (
       await fetch(
@@ -551,6 +582,8 @@ async function createJellyfinPlaylist(name, description, tracks) {
     ).json();
     if (json.Items && json.Items[0]) {
       ids.push(json.Items[0].Id);
+    } else {
+      unmatched.push(trackLabel(track));
     }
   }
   if (!ids.length) {
@@ -568,7 +601,12 @@ async function createJellyfinPlaylist(name, description, tracks) {
       }),
     })
   ).json();
-  return jellyfinServer + "/web/#/details?id=" + (created.Id || "");
+  return {
+    url: jellyfinServer + "/web/#/details?id=" + (created.Id || ""),
+    matched: ids.length,
+    total: tracks.length,
+    unmatched: unmatched,
+  };
 }
 
 // Plex needs the local backend proxy (make run with Node): the plex.tv auth and
@@ -673,10 +711,13 @@ async function createPlexPlaylist(name, description, tracks) {
     ? identity.MediaContainer.machineIdentifier
     : "";
   const keys = [];
+  const unmatched = [];
   for (const track of tracks) {
     const key = await findPlexTrackKey(track);
     if (key) {
       keys.push(key);
+    } else {
+      unmatched.push(trackLabel(track));
     }
   }
   if (!keys.length) {
@@ -709,11 +750,15 @@ async function createPlexPlaylist(name, description, tracks) {
       { method: "PUT", headers: { Accept: "application/json" } }
     );
   }
-  return (
-    plexServer +
-    "/web/index.html#!/playlist?key=" +
-    encodeURIComponent("/playlists/" + playlistKey)
-  );
+  return {
+    url:
+      plexServer +
+      "/web/index.html#!/playlist?key=" +
+      encodeURIComponent("/playlists/" + playlistKey),
+    matched: keys.length,
+    total: tracks.length,
+    unmatched: unmatched,
+  };
 }
 
 const providers = {
@@ -951,18 +996,35 @@ function renderPlaylists() {
   migrateButton.style.display = playlists.length ? "block" : "none";
 }
 
-function addResult(name, url) {
+function addResult(name, result) {
   const row = document.createElement("div");
   row.className = "result";
-  if (url) {
-    const link = document.createElement("a");
-    link.href = url;
-    link.target = "_blank";
-    link.rel = "noopener";
-    link.textContent = name;
-    row.appendChild(link);
-  } else {
+  if (!result) {
     row.textContent = name + " (failed)";
+    resultsEl.appendChild(row);
+    return;
+  }
+  const head = document.createElement("div");
+  head.className = "result-head";
+  const link = document.createElement("a");
+  link.href = result.url;
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.textContent = name;
+  const count = document.createElement("span");
+  count.className = "result-count";
+  count.textContent = result.matched + "/" + result.total + " songs";
+  head.appendChild(link);
+  head.appendChild(count);
+  row.appendChild(head);
+  if (result.unmatched && result.unmatched.length) {
+    const missing = document.createElement("div");
+    missing.className = "result-missing";
+    missing.textContent =
+      "Not found: " +
+      result.unmatched.slice(0, 20).join(", ") +
+      (result.unmatched.length > 20 ? ", ..." : "");
+    row.appendChild(missing);
   }
   resultsEl.appendChild(row);
 }
@@ -1049,21 +1111,33 @@ async function onMigrate() {
   }
   migrateButton.disabled = true;
   resultsEl.innerHTML = "";
+  migrateStatus.textContent = "";
   try {
     await dest.login();
-    for (const job of jobs) {
+    for (let j = 0; j < jobs.length; j++) {
+      const job = jobs[j];
+      migrateStatus.textContent =
+        "Migrating " +
+        job.playlist.name +
+        " (" +
+        (j + 1) +
+        "/" +
+        jobs.length +
+        ")...";
       try {
         const tracks =
           job.tracks || (await source.readTracks(job.playlist.id));
-        const url = await dest.createPlaylist(job.playlist.name, "", tracks);
-        addResult(job.playlist.name, url);
+        const result = await dest.createPlaylist(job.playlist.name, "", tracks);
+        addResult(job.playlist.name, result);
       } catch (err) {
         console.error("Failed to migrate", job.playlist.name, err);
         addResult(job.playlist.name, null);
       }
     }
+    migrateStatus.textContent = "Done.";
   } catch (err) {
     console.error("Could not migrate", err);
+    migrateStatus.textContent = "Migration failed, see the console.";
   } finally {
     migrateButton.disabled = false;
   }
