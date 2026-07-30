@@ -10,7 +10,6 @@ const resultsEl = document.querySelector("#results");
 
 let spotifyToken = "";
 let tidalToken = "";
-let tidalUserId = "";
 let jellyfinServer = "";
 let jellyfinToken = "";
 let jellyfinUserId = "";
@@ -87,7 +86,7 @@ const oauthConfig = {
   },
   tidal: {
     authorizeUrl: "https://login.tidal.com/authorize",
-    tokenUrl: "https://login.tidal.com/oauth2/token",
+    tokenUrl: "https://auth.tidal.com/v1/oauth2/token",
     clientId: tidalClientId,
     scope: tidalScopes,
     setToken: (token) => {
@@ -355,20 +354,9 @@ async function tidalGet(path) {
   return response.json();
 }
 
-async function getTidalUserId() {
-  if (tidalUserId) {
-    return tidalUserId;
-  }
-  const me = await tidalGet("/users/me");
-  tidalUserId = me.data ? me.data.id : "";
-  return tidalUserId;
-}
-
 async function listTidalPlaylists() {
-  const userId = await getTidalUserId();
   const playlists = [];
-  let path =
-    "/userCollections/" + userId + "/relationships/playlists?include=playlists";
+  let path = "/userCollectionPlaylists/me/relationships/items?include=items";
   while (path) {
     const json = await tidalGet(path);
     const included = json.included || [];
@@ -392,16 +380,28 @@ async function listTidalPlaylists() {
 
 async function readTidalTracks(id) {
   const tracks = [];
-  let path = "/playlists/" + id + "/relationships/items?include=items";
+  let path = "/playlists/" + id + "/relationships/items?include=items.artists";
   while (path) {
     const json = await tidalGet(path);
-    (json.included || [])
+    const included = json.included || [];
+    const artistsById = {};
+    included
+      .filter((item) => item.type === "artists")
+      .forEach((item) => {
+        artistsById[item.id] = (item.attributes || {}).name || "";
+      });
+    included
       .filter((item) => item.type === "tracks")
       .forEach((item) => {
         const attributes = item.attributes || {};
+        const rel =
+          item.relationships &&
+          item.relationships.artists &&
+          item.relationships.artists.data;
+        const artist = rel && rel[0] ? artistsById[rel[0].id] || "" : "";
         tracks.push({
           title: attributes.title || "",
-          artist: "",
+          artist: artist,
           album: "",
           isrc: attributes.isrc || "",
         });
@@ -515,13 +515,15 @@ async function authenticateJellyfin() {
     throw new Error("Enter your Jellyfin server URL");
   }
   jellyfinServer = server;
-  const json = await (
-    await fetch(server + "/Users/AuthenticateByName", {
-      method: "POST",
-      headers: jellyfinHeaders(true),
-      body: JSON.stringify({ Username: username, Pw: password }),
-    })
-  ).json();
+  const response = await fetch(server + "/Users/AuthenticateByName", {
+    method: "POST",
+    headers: jellyfinHeaders(true),
+    body: JSON.stringify({ Username: username, Pw: password }),
+  });
+  if (!response.ok) {
+    throw new Error("Jellyfin login failed");
+  }
+  const json = await response.json();
   jellyfinToken = json.AccessToken || "";
   jellyfinUserId = json.User ? json.User.Id : "";
   if (!jellyfinToken) {
@@ -695,14 +697,25 @@ async function readPlexTracks(id) {
 }
 
 async function findPlexTrackKey(track) {
+  const terms = track.artist ? track.title + " " + track.artist : track.title;
   const json = await plexGet(
-    "/search?type=10&limit=1&query=" +
-      encodeURIComponent(track.title) +
+    "/search?type=10&limit=30&query=" +
+      encodeURIComponent(terms) +
       "&" +
       plexParams()
   );
   const items = (json.MediaContainer && json.MediaContainer.Metadata) || [];
-  return items[0] ? items[0].ratingKey : "";
+  if (!items.length) {
+    return "";
+  }
+  const want = (track.artist || "").trim().toLowerCase();
+  if (want) {
+    const match = items.find(
+      (item) => (item.grandparentTitle || "").trim().toLowerCase() === want
+    );
+    return match ? match.ratingKey : "";
+  }
+  return items[0].ratingKey;
 }
 
 async function createPlexPlaylist(name, description, tracks) {
