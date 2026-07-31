@@ -78,7 +78,7 @@ function serveStatic(req, res) {
   }
   const root = process.cwd();
   const filePath = path.join(root, pathname);
-  if (!filePath.startsWith(root)) {
+  if (filePath !== root && !filePath.startsWith(root + path.sep)) {
     res.writeHead(403);
     res.end();
     return;
