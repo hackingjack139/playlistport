@@ -88,7 +88,7 @@ async function fetchRetry(url, options) {
     try {
       response = await fetch(url, options);
     } catch (err) {
-      if (attempt >= maxAttempts) {
+      if (attempt >= maxAttempts || !idempotent) {
         throw err;
       }
       await sleep(delay);
@@ -101,8 +101,19 @@ async function fetchRetry(url, options) {
       response.status === 429 || (idempotent && response.status >= 500);
     if (transient && attempt < maxAttempts) {
       const header = response.headers.get("Retry-After");
-      const seconds = Number(header);
-      const wait = header && !isNaN(seconds) ? seconds * 1000 : delay;
+      let wait = delay;
+      if (header) {
+        const seconds = Number(header);
+        if (!isNaN(seconds)) {
+          wait = seconds * 1000;
+        } else {
+          const dateMs = Date.parse(header);
+          if (!isNaN(dateMs)) {
+            wait = Math.max(0, dateMs - Date.now());
+          }
+        }
+        wait = Math.min(wait, 60000);
+      }
       await sleep(wait);
       delay = Math.min(delay * 2, 8000);
       continue;
@@ -189,7 +200,10 @@ async function finishOAuth(provider, code) {
     }),
   });
   const json = await response.json();
-  config.setToken(String(json.access_token || ""));
+  if (!json.access_token) {
+    throw new Error("Sign-in failed, please try again");
+  }
+  config.setToken(String(json.access_token));
   const state = oauthState[provider];
   if (state) {
     state.refresh = json.refresh_token || state.refresh;
@@ -299,6 +313,26 @@ function trackKey(track) {
   return title + "|" + artist;
 }
 
+function migratedStorageKey(provider, playlistId) {
+  return "pp_migrated:" + provider + ":" + playlistId;
+}
+
+function loadMigratedKeys(provider, playlistId) {
+  try {
+    const raw = localStorage.getItem(migratedStorageKey(provider, playlistId));
+    return new Set(raw ? JSON.parse(raw) : []);
+  } catch (err) {
+    return new Set();
+  }
+}
+
+function saveMigratedKeys(provider, playlistId, keys) {
+  localStorage.setItem(
+    migratedStorageKey(provider, playlistId),
+    JSON.stringify(Array.from(keys))
+  );
+}
+
 async function createSpotifyPlaylist(name, description, tracks, target) {
   const toAdd = target
     ? tracks.filter((track) => !target.keys.has(trackKey(track)))
@@ -333,6 +367,7 @@ async function createSpotifyPlaylist(name, description, tracks, target) {
   }
   const uris = [];
   const unmatched = [];
+  const addedKeys = [];
   for (const track of toAdd) {
     const query = track.isrc
       ? "isrc:" + track.isrc
@@ -348,6 +383,7 @@ async function createSpotifyPlaylist(name, description, tracks, target) {
       search.tracks && search.tracks.items[0] ? search.tracks.items[0].uri : "";
     if (uri) {
       uris.push(uri);
+      addedKeys.push(trackKey(track));
     } else {
       unmatched.push(trackLabel(track));
     }
@@ -369,6 +405,7 @@ async function createSpotifyPlaylist(name, description, tracks, target) {
     total: tracks.length,
     skipped: tracks.length - toAdd.length,
     unmatched: unmatched,
+    addedKeys: addedKeys,
   };
 }
 
@@ -467,6 +504,7 @@ async function createYouTubePlaylist(name, description, tracks, target) {
   }
   let matched = 0;
   const unmatched = [];
+  const addedKeys = [];
   for (const track of toAdd) {
     const query = track.title + " " + track.artist;
     let search;
@@ -502,6 +540,7 @@ async function createYouTubePlaylist(name, description, tracks, target) {
       })
     );
     matched++;
+    addedKeys.push(trackKey(track));
   }
   return {
     id: playlistId,
@@ -510,6 +549,7 @@ async function createYouTubePlaylist(name, description, tracks, target) {
     total: tracks.length,
     skipped: tracks.length - toAdd.length,
     unmatched: unmatched,
+    addedKeys: addedKeys,
   };
 }
 
@@ -646,10 +686,12 @@ async function createTidalPlaylist(name, description, tracks, target) {
   }
   const ids = [];
   const unmatched = [];
+  const addedKeys = [];
   for (const track of toAdd) {
     const trackId = await findTidalTrackId(track);
     if (trackId) {
       ids.push(trackId);
+      addedKeys.push(trackKey(track));
     } else {
       unmatched.push(trackLabel(track));
     }
@@ -680,6 +722,7 @@ async function createTidalPlaylist(name, description, tracks, target) {
     total: tracks.length,
     skipped: tracks.length - toAdd.length,
     unmatched: unmatched,
+    addedKeys: addedKeys,
   };
 }
 
@@ -773,6 +816,7 @@ async function createJellyfinPlaylist(name, description, tracks, target) {
     : tracks;
   const ids = [];
   const unmatched = [];
+  const addedKeys = [];
   for (const track of toAdd) {
     const json = await (
       await fetchRetry(
@@ -786,6 +830,7 @@ async function createJellyfinPlaylist(name, description, tracks, target) {
     ).json();
     if (json.Items && json.Items[0]) {
       ids.push(json.Items[0].Id);
+      addedKeys.push(trackKey(track));
     } else {
       unmatched.push(trackLabel(track));
     }
@@ -833,6 +878,7 @@ async function createJellyfinPlaylist(name, description, tracks, target) {
     total: tracks.length,
     skipped: tracks.length - toAdd.length,
     unmatched: unmatched,
+    addedKeys: addedKeys,
   };
 }
 
@@ -957,10 +1003,12 @@ async function createPlexPlaylist(name, description, tracks, target) {
     : "";
   const keys = [];
   const unmatched = [];
+  const addedKeys = [];
   for (const track of toAdd) {
     const key = await findPlexTrackKey(track);
     if (key) {
       keys.push(key);
+      addedKeys.push(trackKey(track));
     } else {
       unmatched.push(trackLabel(track));
     }
@@ -1025,6 +1073,7 @@ async function createPlexPlaylist(name, description, tracks, target) {
     total: tracks.length,
     skipped: tracks.length - toAdd.length,
     unmatched: unmatched,
+    addedKeys: addedKeys,
   };
 }
 
@@ -1411,9 +1460,13 @@ async function onMigrate() {
         const existing = existingByName[nameKey];
         let target = null;
         if (existing) {
-          const existingTracks = await dest.readTracks(existing.id);
-          const keys = new Set();
-          existingTracks.forEach((track) => keys.add(trackKey(track)));
+          const keys = loadMigratedKeys(destId, existing.id);
+          try {
+            const existingTracks = await dest.readTracks(existing.id);
+            existingTracks.forEach((track) => keys.add(trackKey(track)));
+          } catch (readErr) {
+            console.error("Could not read existing tracks", readErr);
+          }
           target = { id: existing.id, url: existing.url, keys: keys };
         }
         const result = await dest.createPlaylist(
@@ -1422,6 +1475,9 @@ async function onMigrate() {
           tracks,
           target
         );
+        const record = loadMigratedKeys(destId, result.id);
+        (result.addedKeys || []).forEach((key) => record.add(key));
+        saveMigratedKeys(destId, result.id, record);
         if (!existing) {
           existingByName[nameKey] = {
             id: result.id,
@@ -1477,7 +1533,11 @@ async function handleRedirect() {
     return;
   }
   const provider = localStorage.getItem("pkce_provider") || "spotify";
-  await finishOAuth(provider, code);
+  try {
+    await finishOAuth(provider, code);
+  } catch (err) {
+    console.error("Sign-in failed", err);
+  }
   history.replaceState({}, document.title, redirectUri);
   const raw = localStorage.getItem("pp_state");
   if (!raw) {
