@@ -74,6 +74,73 @@ async function codeChallenge(verifier) {
     .replace(/=+$/, "");
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchRetry(url, options) {
+  const method = ((options && options.method) || "GET").toUpperCase();
+  const idempotent = method === "GET" || method === "HEAD";
+  const maxAttempts = 5;
+  let delay = 500;
+  for (let attempt = 1; ; attempt++) {
+    let response;
+    try {
+      response = await fetch(url, options);
+    } catch (err) {
+      if (attempt >= maxAttempts || !idempotent) {
+        throw err;
+      }
+      await sleep(delay);
+      delay = Math.min(delay * 2, 8000);
+      continue;
+    }
+    // 429 is safe to retry (rejected before work); retry 5xx only for reads,
+    // since a write may have already taken effect server-side.
+    const transient =
+      response.status === 429 || (idempotent && response.status >= 500);
+    if (transient && attempt < maxAttempts) {
+      const header = response.headers.get("Retry-After");
+      let wait = delay;
+      if (header) {
+        const seconds = Number(header);
+        if (!isNaN(seconds)) {
+          wait = seconds * 1000;
+        } else {
+          const dateMs = Date.parse(header);
+          if (!isNaN(dateMs)) {
+            wait = Math.max(0, dateMs - Date.now());
+          }
+        }
+        wait = Math.min(wait, 60000);
+      }
+      await sleep(wait);
+      delay = Math.min(delay * 2, 8000);
+      continue;
+    }
+    return response;
+  }
+}
+
+async function gapiRetry(fn, idempotent) {
+  const maxAttempts = 5;
+  let delay = 500;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      const status = err && err.status;
+      const transient =
+        status === 429 || (idempotent && status >= 500 && status <= 599);
+      if (!transient || attempt >= maxAttempts) {
+        throw err;
+      }
+      await sleep(delay);
+      delay = Math.min(delay * 2, 8000);
+    }
+  }
+}
+
 const oauthConfig = {
   spotify: {
     authorizeUrl: "https://accounts.spotify.com/authorize",
@@ -95,6 +162,11 @@ const oauthConfig = {
   },
 };
 
+const oauthState = {
+  spotify: { refresh: "", expiresAt: 0 },
+  tidal: { refresh: "", expiresAt: 0 },
+};
+
 async function startOAuth(provider) {
   const config = oauthConfig[provider];
   const verifier = randomString(64);
@@ -114,7 +186,7 @@ async function startOAuth(provider) {
 async function finishOAuth(provider, code) {
   const config = oauthConfig[provider];
   const verifier = localStorage.getItem("pkce_verifier");
-  const response = await fetch(config.tokenUrl, {
+  const response = await fetchRetry(config.tokenUrl, {
     method: "POST",
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
@@ -128,9 +200,59 @@ async function finishOAuth(provider, code) {
     }),
   });
   const json = await response.json();
-  config.setToken(String(json.access_token || ""));
+  if (!json.access_token) {
+    throw new Error("Sign-in failed, please try again");
+  }
+  config.setToken(String(json.access_token));
+  const state = oauthState[provider];
+  if (state) {
+    state.refresh = json.refresh_token || state.refresh;
+    state.expiresAt = Date.now() + (json.expires_in || 3600) * 1000 - 60000;
+  }
   localStorage.removeItem("pkce_verifier");
   localStorage.removeItem("pkce_provider");
+}
+
+async function refreshOAuth(provider) {
+  const config = oauthConfig[provider];
+  const state = oauthState[provider];
+  if (!state || !state.refresh) {
+    return false;
+  }
+  const response = await fetchRetry(config.tokenUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: config.clientId,
+      grant_type: "refresh_token",
+      refresh_token: state.refresh,
+    }),
+  });
+  const json = await response.json();
+  if (!json.access_token) {
+    return false;
+  }
+  config.setToken(String(json.access_token));
+  if (json.refresh_token) {
+    state.refresh = json.refresh_token;
+  }
+  state.expiresAt = Date.now() + (json.expires_in || 3600) * 1000 - 60000;
+  return true;
+}
+
+async function ensureAuth(provider, token) {
+  if (!token) {
+    return false;
+  }
+  const state = oauthState[provider];
+  if (state && Date.now() >= state.expiresAt) {
+    const refreshed = await refreshOAuth(provider);
+    if (!refreshed) {
+      oauthConfig[provider].setToken("");
+      return false;
+    }
+  }
+  return true;
 }
 
 function spotifyHeaders(jsonBody) {
@@ -143,12 +265,12 @@ function spotifyHeaders(jsonBody) {
 
 async function listSpotifyPlaylists() {
   const me = await (
-    await fetch("https://api.spotify.com/v1/me", { headers: spotifyHeaders() })
+    await fetchRetry("https://api.spotify.com/v1/me", { headers: spotifyHeaders() })
   ).json();
   const items = [];
   let url = "https://api.spotify.com/v1/me/playlists?limit=50";
   while (url) {
-    const json = await (await fetch(url, { headers: spotifyHeaders() })).json();
+    const json = await (await fetchRetry(url, { headers: spotifyHeaders() })).json();
     items.push(...json.items);
     url = json.next;
   }
@@ -157,6 +279,7 @@ async function listSpotifyPlaylists() {
     name: playlist.name,
     image: playlist.images && playlist.images[0] ? playlist.images[0].url : "",
     count: playlist.tracks ? playlist.tracks.total : 0,
+    url: playlist.external_urls ? playlist.external_urls.spotify : "",
     owned: playlist.owner && playlist.owner.id === me.id,
     owner: playlist.owner ? playlist.owner.display_name : "",
   }));
@@ -166,7 +289,7 @@ async function readSpotifyTracks(id) {
   const items = [];
   let url = "https://api.spotify.com/v1/playlists/" + id + "/tracks?limit=100";
   while (url) {
-    const json = await (await fetch(url, { headers: spotifyHeaders() })).json();
+    const json = await (await fetchRetry(url, { headers: spotifyHeaders() })).json();
     items.push(...json.items);
     url = json.next;
   }
@@ -184,29 +307,73 @@ function trackLabel(track) {
   return track.artist ? track.title + " by " + track.artist : track.title;
 }
 
-async function createSpotifyPlaylist(name, description, tracks) {
-  const me = await (
-    await fetch("https://api.spotify.com/v1/me", { headers: spotifyHeaders() })
-  ).json();
-  const created = await (
-    await fetch("https://api.spotify.com/v1/users/" + me.id + "/playlists", {
-      method: "POST",
-      headers: spotifyHeaders(true),
-      body: JSON.stringify({
-        name: name,
-        description: description,
-        public: false,
-      }),
-    })
-  ).json();
+function trackKey(track) {
+  const title = (track.title || "").toLowerCase().trim().replace(/\s+/g, " ");
+  const artist = (track.artist || "").toLowerCase().trim().replace(/\s+/g, " ");
+  return title + "|" + artist;
+}
+
+function migratedStorageKey(provider, playlistId) {
+  return "pp_migrated:" + provider + ":" + playlistId;
+}
+
+function loadMigratedKeys(provider, playlistId) {
+  try {
+    const raw = localStorage.getItem(migratedStorageKey(provider, playlistId));
+    return new Set(raw ? JSON.parse(raw) : []);
+  } catch (err) {
+    return new Set();
+  }
+}
+
+function saveMigratedKeys(provider, playlistId, keys) {
+  localStorage.setItem(
+    migratedStorageKey(provider, playlistId),
+    JSON.stringify(Array.from(keys))
+  );
+}
+
+async function createSpotifyPlaylist(name, description, tracks, target) {
+  const toAdd = target
+    ? tracks.filter((track) => !target.keys.has(trackKey(track)))
+    : tracks;
+  let playlistId;
+  let url;
+  if (target) {
+    playlistId = target.id;
+    url = target.url;
+  } else {
+    const me = await (
+      await fetchRetry("https://api.spotify.com/v1/me", {
+        headers: spotifyHeaders(),
+      })
+    ).json();
+    const created = await (
+      await fetchRetry(
+        "https://api.spotify.com/v1/users/" + me.id + "/playlists",
+        {
+          method: "POST",
+          headers: spotifyHeaders(true),
+          body: JSON.stringify({
+            name: name,
+            description: description,
+            public: false,
+          }),
+        }
+      )
+    ).json();
+    playlistId = created.id;
+    url = created.external_urls.spotify;
+  }
   const uris = [];
   const unmatched = [];
-  for (const track of tracks) {
+  const addedKeys = [];
+  for (const track of toAdd) {
     const query = track.isrc
       ? "isrc:" + track.isrc
       : track.title + " " + track.artist;
     const search = await (
-      await fetch(
+      await fetchRetry(
         "https://api.spotify.com/v1/search?type=track&limit=1&q=" +
           encodeURIComponent(query),
         { headers: spotifyHeaders() }
@@ -216,13 +383,14 @@ async function createSpotifyPlaylist(name, description, tracks) {
       search.tracks && search.tracks.items[0] ? search.tracks.items[0].uri : "";
     if (uri) {
       uris.push(uri);
+      addedKeys.push(trackKey(track));
     } else {
       unmatched.push(trackLabel(track));
     }
   }
   for (let i = 0; i < uris.length; i += 100) {
-    await fetch(
-      "https://api.spotify.com/v1/playlists/" + created.id + "/tracks",
+    await fetchRetry(
+      "https://api.spotify.com/v1/playlists/" + playlistId + "/tracks",
       {
         method: "POST",
         headers: spotifyHeaders(true),
@@ -231,10 +399,13 @@ async function createSpotifyPlaylist(name, description, tracks) {
     );
   }
   return {
-    url: created.external_urls.spotify,
+    id: playlistId,
+    url: url,
     matched: uris.length,
     total: tracks.length,
+    skipped: tracks.length - toAdd.length,
     unmatched: unmatched,
+    addedKeys: addedKeys,
   };
 }
 
@@ -242,12 +413,15 @@ async function listYouTubePlaylists() {
   const items = [];
   let pageToken = "";
   do {
-    const response = await gapi.client.youtube.playlists.list({
-      part: ["snippet", "contentDetails"],
-      mine: true,
-      maxResults: 50,
-      pageToken: pageToken || undefined,
-    });
+    const response = await gapiRetry(() =>
+      gapi.client.youtube.playlists.list({
+        part: ["snippet", "contentDetails"],
+        mine: true,
+        maxResults: 50,
+        pageToken: pageToken || undefined,
+      }),
+      true
+    );
     response.result.items.forEach((playlist) => {
       items.push({
         id: playlist.id,
@@ -257,6 +431,7 @@ async function listYouTubePlaylists() {
             ? playlist.snippet.thumbnails.default.url
             : "",
         count: playlist.contentDetails ? playlist.contentDetails.itemCount : 0,
+        url: "https://www.youtube.com/playlist?list=" + playlist.id,
         owned: true,
         owner: "",
       });
@@ -270,12 +445,15 @@ async function readYouTubeTracks(id) {
   const tracks = [];
   let pageToken = "";
   do {
-    const response = await gapi.client.youtube.playlistItems.list({
-      part: ["snippet"],
-      maxResults: 50,
-      playlistId: id,
-      pageToken: pageToken || undefined,
-    });
+    const response = await gapiRetry(() =>
+      gapi.client.youtube.playlistItems.list({
+        part: ["snippet"],
+        maxResults: 50,
+        playlistId: id,
+        pageToken: pageToken || undefined,
+      }),
+      true
+    );
     response.result.items.forEach((item) => {
       const snippet = item.snippet;
       tracks.push({
@@ -290,45 +468,88 @@ async function readYouTubeTracks(id) {
   return tracks;
 }
 
-async function createYouTubePlaylist(name, description, tracks) {
-  const response = await gapi.client.youtube.playlists.insert({
-    part: ["snippet", "status"],
-    resource: {
-      snippet: { title: name, description: description, defaultLanguage: "en" },
-      status: { privacyStatus: "private" },
-    },
-  });
-  const playlistId = response.result.id;
+function isQuotaError(err) {
+  const errors =
+    err && err.result && err.result.error && err.result.error.errors;
+  return (
+    Array.isArray(errors) && errors.some((e) => e.reason === "quotaExceeded")
+  );
+}
+
+async function createYouTubePlaylist(name, description, tracks, target) {
+  const toAdd = target
+    ? tracks.filter((track) => !target.keys.has(trackKey(track)))
+    : tracks;
+  let playlistId;
+  let url;
+  if (target) {
+    playlistId = target.id;
+    url = target.url;
+  } else {
+    const response = await gapiRetry(() =>
+      gapi.client.youtube.playlists.insert({
+        part: ["snippet", "status"],
+        resource: {
+          snippet: {
+            title: name,
+            description: description,
+            defaultLanguage: "en",
+          },
+          status: { privacyStatus: "private" },
+        },
+      })
+    );
+    playlistId = response.result.id;
+    url = "https://www.youtube.com/playlist?list=" + playlistId;
+  }
   let matched = 0;
   const unmatched = [];
-  for (const track of tracks) {
+  const addedKeys = [];
+  for (const track of toAdd) {
     const query = track.title + " " + track.artist;
-    const search = await gapi.client.youtube.search.list({
-      part: ["snippet"],
-      maxResults: 1,
-      q: query,
-    });
+    let search;
+    try {
+      search = await gapiRetry(() =>
+        gapi.client.youtube.search.list({
+          part: ["snippet"],
+          maxResults: 1,
+          q: query,
+        }),
+        true
+      );
+    } catch (err) {
+      if (isQuotaError(err)) {
+        throw new Error("YouTube daily quota reached, try again tomorrow");
+      }
+      throw err;
+    }
     const videoId = search.result.items[0]?.id?.videoId;
     if (!videoId) {
       unmatched.push(trackLabel(track));
       continue;
     }
-    await gapi.client.youtube.playlistItems.insert({
-      part: "snippet",
-      resource: {
-        snippet: {
-          playlistId: String(playlistId),
-          resourceId: { kind: "youtube#video", videoId: String(videoId) },
+    await gapiRetry(() =>
+      gapi.client.youtube.playlistItems.insert({
+        part: "snippet",
+        resource: {
+          snippet: {
+            playlistId: String(playlistId),
+            resourceId: { kind: "youtube#video", videoId: String(videoId) },
+          },
         },
-      },
-    });
+      })
+    );
     matched++;
+    addedKeys.push(trackKey(track));
   }
   return {
-    url: "https://www.youtube.com/playlist?list=" + playlistId,
+    id: playlistId,
+    url: url,
     matched: matched,
     total: tracks.length,
+    skipped: tracks.length - toAdd.length,
     unmatched: unmatched,
+    addedKeys: addedKeys,
   };
 }
 
@@ -347,7 +568,7 @@ const tidalBase = "https://openapi.tidal.com/v2";
 
 async function tidalGet(path) {
   const sep = path.includes("?") ? "&" : "?";
-  const response = await fetch(
+  const response = await fetchRetry(
     tidalBase + path + sep + "countryCode=" + tidalCountryCode,
     { headers: tidalHeaders() }
   );
@@ -369,6 +590,7 @@ async function listTidalPlaylists() {
           name: attributes.name || "Untitled",
           image: "",
           count: attributes.numberOfItems || 0,
+          url: "https://tidal.com/playlist/" + item.id,
           owned: true,
           owner: "",
         });
@@ -430,36 +652,52 @@ async function findTidalTrackId(track) {
   return "";
 }
 
-async function createTidalPlaylist(name, description, tracks) {
-  const created = await (
-    await fetch(tidalBase + "/playlists?countryCode=" + tidalCountryCode, {
-      method: "POST",
-      headers: tidalHeaders(true),
-      body: JSON.stringify({
-        data: {
-          type: "playlists",
-          attributes: {
-            name: name,
-            description: description || "",
-            accessType: "UNLISTED",
-          },
-        },
-      }),
-    })
-  ).json();
-  const playlistId = created.data.id;
+async function createTidalPlaylist(name, description, tracks, target) {
+  const toAdd = target
+    ? tracks.filter((track) => !target.keys.has(trackKey(track)))
+    : tracks;
+  let playlistId;
+  let url;
+  if (target) {
+    playlistId = target.id;
+    url = target.url;
+  } else {
+    const created = await (
+      await fetchRetry(
+        tidalBase + "/playlists?countryCode=" + tidalCountryCode,
+        {
+          method: "POST",
+          headers: tidalHeaders(true),
+          body: JSON.stringify({
+            data: {
+              type: "playlists",
+              attributes: {
+                name: name,
+                description: description || "",
+                accessType: "UNLISTED",
+              },
+            },
+          }),
+        }
+      )
+    ).json();
+    playlistId = created.data.id;
+    url = "https://tidal.com/playlist/" + playlistId;
+  }
   const ids = [];
   const unmatched = [];
-  for (const track of tracks) {
+  const addedKeys = [];
+  for (const track of toAdd) {
     const trackId = await findTidalTrackId(track);
     if (trackId) {
       ids.push(trackId);
+      addedKeys.push(trackKey(track));
     } else {
       unmatched.push(trackLabel(track));
     }
   }
   for (let i = 0; i < ids.length; i += 20) {
-    await fetch(
+    await fetchRetry(
       tidalBase +
         "/playlists/" +
         playlistId +
@@ -478,10 +716,13 @@ async function createTidalPlaylist(name, description, tracks) {
     );
   }
   return {
-    url: "https://tidal.com/playlist/" + playlistId,
+    id: playlistId,
+    url: url,
     matched: ids.length,
     total: tracks.length,
+    skipped: tracks.length - toAdd.length,
     unmatched: unmatched,
+    addedKeys: addedKeys,
   };
 }
 
@@ -515,7 +756,7 @@ async function authenticateJellyfin() {
     throw new Error("Enter your Jellyfin server URL");
   }
   jellyfinServer = server;
-  const response = await fetch(server + "/Users/AuthenticateByName", {
+  const response = await fetchRetry(server + "/Users/AuthenticateByName", {
     method: "POST",
     headers: jellyfinHeaders(true),
     body: JSON.stringify({ Username: username, Pw: password }),
@@ -533,7 +774,7 @@ async function authenticateJellyfin() {
 
 async function listJellyfinPlaylists() {
   const json = await (
-    await fetch(
+    await fetchRetry(
       jellyfinServer +
         "/Items?IncludeItemTypes=Playlist&Recursive=true&SortBy=SortName&userId=" +
         jellyfinUserId,
@@ -548,6 +789,7 @@ async function listJellyfinPlaylists() {
         ? jellyfinServer + "/Items/" + item.Id + "/Images/Primary?maxHeight=96"
         : "",
     count: item.ChildCount || 0,
+    url: jellyfinServer + "/web/#/details?id=" + item.Id,
     owned: true,
     owner: "",
   }));
@@ -555,7 +797,7 @@ async function listJellyfinPlaylists() {
 
 async function readJellyfinTracks(id) {
   const json = await (
-    await fetch(
+    await fetchRetry(
       jellyfinServer + "/Playlists/" + id + "/Items?userId=" + jellyfinUserId,
       { headers: jellyfinHeaders() }
     )
@@ -568,12 +810,16 @@ async function readJellyfinTracks(id) {
   }));
 }
 
-async function createJellyfinPlaylist(name, description, tracks) {
+async function createJellyfinPlaylist(name, description, tracks, target) {
+  const toAdd = target
+    ? tracks.filter((track) => !target.keys.has(trackKey(track)))
+    : tracks;
   const ids = [];
   const unmatched = [];
-  for (const track of tracks) {
+  const addedKeys = [];
+  for (const track of toAdd) {
     const json = await (
-      await fetch(
+      await fetchRetry(
         jellyfinServer +
           "/Items?IncludeItemTypes=Audio&Recursive=true&limit=1&userId=" +
           jellyfinUserId +
@@ -584,30 +830,55 @@ async function createJellyfinPlaylist(name, description, tracks) {
     ).json();
     if (json.Items && json.Items[0]) {
       ids.push(json.Items[0].Id);
+      addedKeys.push(trackKey(track));
     } else {
       unmatched.push(trackLabel(track));
     }
   }
-  if (!ids.length) {
-    throw new Error("No matching songs in your Jellyfin library");
+  let playlistId;
+  let url;
+  if (target) {
+    playlistId = target.id;
+    url = target.url;
+    if (ids.length) {
+      await fetchRetry(
+        jellyfinServer +
+          "/Playlists/" +
+          playlistId +
+          "/Items?userId=" +
+          jellyfinUserId +
+          "&ids=" +
+          ids.join(","),
+        { method: "POST", headers: jellyfinHeaders() }
+      );
+    }
+  } else {
+    if (!ids.length) {
+      throw new Error("No matching songs in your Jellyfin library");
+    }
+    const created = await (
+      await fetchRetry(jellyfinServer + "/Playlists", {
+        method: "POST",
+        headers: jellyfinHeaders(true),
+        body: JSON.stringify({
+          Name: name,
+          Ids: ids,
+          UserId: jellyfinUserId,
+          MediaType: "Audio",
+        }),
+      })
+    ).json();
+    playlistId = created.Id || "";
+    url = jellyfinServer + "/web/#/details?id=" + playlistId;
   }
-  const created = await (
-    await fetch(jellyfinServer + "/Playlists", {
-      method: "POST",
-      headers: jellyfinHeaders(true),
-      body: JSON.stringify({
-        Name: name,
-        Ids: ids,
-        UserId: jellyfinUserId,
-        MediaType: "Audio",
-      }),
-    })
-  ).json();
   return {
-    url: jellyfinServer + "/web/#/details?id=" + (created.Id || ""),
+    id: playlistId,
+    url: url,
     matched: ids.length,
     total: tracks.length,
+    skipped: tracks.length - toAdd.length,
     unmatched: unmatched,
+    addedKeys: addedKeys,
   };
 }
 
@@ -620,7 +891,7 @@ async function plexApi(url, options) {
     { Accept: "application/json", "X-Plex-Client-Identifier": clientDeviceId },
     opts.headers || {}
   );
-  const response = await fetch(proxyBase + encodeURIComponent(url), opts);
+  const response = await fetchRetry(proxyBase + encodeURIComponent(url), opts);
   return response.json();
 }
 
@@ -666,7 +937,7 @@ function plexParams(extra) {
 }
 
 async function plexGet(path) {
-  const response = await fetch(plexServer + path, {
+  const response = await fetchRetry(plexServer + path, {
     headers: { Accept: "application/json" },
   });
   return response.json();
@@ -680,6 +951,10 @@ async function listPlexPlaylists() {
     name: item.title,
     image: "",
     count: item.leafCount || 0,
+    url:
+      plexServer +
+      "/web/index.html#!/playlist?key=" +
+      encodeURIComponent("/playlists/" + item.ratingKey),
     owned: true,
     owner: "",
   }));
@@ -718,68 +993,97 @@ async function findPlexTrackKey(track) {
   return items[0].ratingKey;
 }
 
-async function createPlexPlaylist(name, description, tracks) {
+async function createPlexPlaylist(name, description, tracks, target) {
+  const toAdd = target
+    ? tracks.filter((track) => !target.keys.has(trackKey(track)))
+    : tracks;
   const identity = await plexGet("/identity");
   const machineId = identity.MediaContainer
     ? identity.MediaContainer.machineIdentifier
     : "";
   const keys = [];
   const unmatched = [];
-  for (const track of tracks) {
+  const addedKeys = [];
+  for (const track of toAdd) {
     const key = await findPlexTrackKey(track);
     if (key) {
       keys.push(key);
+      addedKeys.push(trackKey(track));
     } else {
       unmatched.push(trackLabel(track));
     }
   }
-  if (!keys.length) {
-    throw new Error("No matching songs in your Plex library");
-  }
   const base =
     "server://" + machineId + "/com.plexapp.plugins.library/library/metadata/";
-  const created = await (
-    await fetch(
-      plexServer +
-        "/playlists?type=audio&smart=0&title=" +
-        encodeURIComponent(name) +
-        "&uri=" +
-        encodeURIComponent(base + keys[0]) +
-        "&" +
-        plexParams(),
-      { method: "POST", headers: { Accept: "application/json" } }
-    )
-  ).json();
-  const playlistKey = created.MediaContainer.Metadata[0].ratingKey;
-  if (keys.length > 1) {
-    await fetch(
-      plexServer +
-        "/playlists/" +
-        playlistKey +
-        "/items?uri=" +
-        encodeURIComponent(base + keys.slice(1).join(",")) +
-        "&" +
-        plexParams(),
-      { method: "PUT", headers: { Accept: "application/json" } }
-    );
-  }
-  return {
-    url:
+  let playlistKey;
+  let url;
+  if (target) {
+    playlistKey = target.id;
+    url = target.url;
+    if (keys.length) {
+      await fetchRetry(
+        plexServer +
+          "/playlists/" +
+          playlistKey +
+          "/items?uri=" +
+          encodeURIComponent(base + keys.join(",")) +
+          "&" +
+          plexParams(),
+        { method: "PUT", headers: { Accept: "application/json" } }
+      );
+    }
+  } else {
+    if (!keys.length) {
+      throw new Error("No matching songs in your Plex library");
+    }
+    const created = await (
+      await fetchRetry(
+        plexServer +
+          "/playlists?type=audio&smart=0&title=" +
+          encodeURIComponent(name) +
+          "&uri=" +
+          encodeURIComponent(base + keys[0]) +
+          "&" +
+          plexParams(),
+        { method: "POST", headers: { Accept: "application/json" } }
+      )
+    ).json();
+    playlistKey = created.MediaContainer.Metadata[0].ratingKey;
+    url =
       plexServer +
       "/web/index.html#!/playlist?key=" +
-      encodeURIComponent("/playlists/" + playlistKey),
+      encodeURIComponent("/playlists/" + playlistKey);
+    if (keys.length > 1) {
+      await fetchRetry(
+        plexServer +
+          "/playlists/" +
+          playlistKey +
+          "/items?uri=" +
+          encodeURIComponent(base + keys.slice(1).join(",")) +
+          "&" +
+          plexParams(),
+        { method: "PUT", headers: { Accept: "application/json" } }
+      );
+    }
+  }
+  return {
+    id: playlistKey,
+    url: url,
     matched: keys.length,
     total: tracks.length,
+    skipped: tracks.length - toAdd.length,
     unmatched: unmatched,
+    addedKeys: addedKeys,
   };
 }
 
 const providers = {
   spotify: {
-    login: () =>
-      spotifyToken
-        ? Promise.resolve()
-        : Promise.reject(new Error("Connect Spotify first")),
+    login: async () => {
+      if (!(await ensureAuth("spotify", spotifyToken))) {
+        throw new Error("Connect Spotify first");
+      }
+    },
     listPlaylists: listSpotifyPlaylists,
     readTracks: readSpotifyTracks,
     createPlaylist: createSpotifyPlaylist,
@@ -797,10 +1101,11 @@ const providers = {
     createPlaylist: createPlexPlaylist,
   },
   tidal: {
-    login: () =>
-      tidalToken
-        ? Promise.resolve()
-        : Promise.reject(new Error("Connect Tidal first")),
+    login: async () => {
+      if (!(await ensureAuth("tidal", tidalToken))) {
+        throw new Error("Connect Tidal first");
+      }
+    },
     listPlaylists: listTidalPlaylists,
     readTracks: readTidalTracks,
     createPlaylist: createTidalPlaylist,
@@ -1026,7 +1331,13 @@ function addResult(name, result) {
   link.textContent = name;
   const count = document.createElement("span");
   count.className = "result-count";
-  count.textContent = result.matched + "/" + result.total + " songs";
+  const skipped = result.skipped || 0;
+  count.textContent =
+    result.matched +
+    "/" +
+    result.total +
+    " songs" +
+    (skipped ? " (" + skipped + " already there)" : "");
   head.appendChild(link);
   head.appendChild(count);
   row.appendChild(head);
@@ -1127,7 +1438,12 @@ async function onMigrate() {
   migrateStatus.textContent = "";
   try {
     await dest.login();
-    for (let j = 0; j < jobs.length; j++) {
+    const existingByName = {};
+    (await dest.listPlaylists()).forEach((playlist) => {
+      existingByName[playlist.name.toLowerCase()] = playlist;
+    });
+    let stopped = false;
+    for (let j = 0; j < jobs.length && !stopped; j++) {
       const job = jobs[j];
       migrateStatus.textContent =
         "Migrating " +
@@ -1140,14 +1456,48 @@ async function onMigrate() {
       try {
         const tracks =
           job.tracks || (await source.readTracks(job.playlist.id));
-        const result = await dest.createPlaylist(job.playlist.name, "", tracks);
+        const nameKey = job.playlist.name.toLowerCase();
+        const existing = existingByName[nameKey];
+        let target = null;
+        if (existing) {
+          const keys = loadMigratedKeys(destId, existing.id);
+          try {
+            const existingTracks = await dest.readTracks(existing.id);
+            existingTracks.forEach((track) => keys.add(trackKey(track)));
+          } catch (readErr) {
+            console.error("Could not read existing tracks", readErr);
+          }
+          target = { id: existing.id, url: existing.url, keys: keys };
+        }
+        const result = await dest.createPlaylist(
+          job.playlist.name,
+          "",
+          tracks,
+          target
+        );
+        const record = loadMigratedKeys(destId, result.id);
+        (result.addedKeys || []).forEach((key) => record.add(key));
+        saveMigratedKeys(destId, result.id, record);
+        if (!existing) {
+          existingByName[nameKey] = {
+            id: result.id,
+            name: job.playlist.name,
+            url: result.url,
+          };
+        }
         addResult(job.playlist.name, result);
       } catch (err) {
         console.error("Failed to migrate", job.playlist.name, err);
         addResult(job.playlist.name, null);
+        if (String(err.message).indexOf("quota") !== -1) {
+          migrateStatus.textContent = err.message;
+          stopped = true;
+        }
       }
     }
-    migrateStatus.textContent = "Done.";
+    if (!stopped) {
+      migrateStatus.textContent = "Done.";
+    }
   } catch (err) {
     console.error("Could not migrate", err);
     migrateStatus.textContent = "Migration failed, see the console.";
@@ -1160,6 +1510,8 @@ function updateAuthConfigVisibility() {
   const jellyfinConfig = document.querySelector("#jellyfin-config");
   jellyfinConfig.style.display =
     sourceId === "jellyfin" || destId === "jellyfin" ? "flex" : "none";
+  document.querySelector("#quota-hint").style.display =
+    destId === "youtube" ? "block" : "none";
 }
 
 loadButton.addEventListener("click", onLoad);
@@ -1181,7 +1533,11 @@ async function handleRedirect() {
     return;
   }
   const provider = localStorage.getItem("pkce_provider") || "spotify";
-  await finishOAuth(provider, code);
+  try {
+    await finishOAuth(provider, code);
+  } catch (err) {
+    console.error("Sign-in failed", err);
+  }
   history.replaceState({}, document.title, redirectUri);
   const raw = localStorage.getItem("pp_state");
   if (!raw) {

@@ -375,6 +375,13 @@ button:disabled {
   gap: 8px;
 }
 
+.hint {
+  display: none;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 #migrate-status {
   text-align: center;
   color: var(--muted);
