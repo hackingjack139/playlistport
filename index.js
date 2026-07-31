@@ -95,6 +95,11 @@ const oauthConfig = {
   },
 };
 
+const oauthState = {
+  spotify: { refresh: "", expiresAt: 0 },
+  tidal: { refresh: "", expiresAt: 0 },
+};
+
 async function startOAuth(provider) {
   const config = oauthConfig[provider];
   const verifier = randomString(64);
@@ -129,8 +134,55 @@ async function finishOAuth(provider, code) {
   });
   const json = await response.json();
   config.setToken(String(json.access_token || ""));
+  const state = oauthState[provider];
+  if (state) {
+    state.refresh = json.refresh_token || state.refresh;
+    state.expiresAt = Date.now() + (json.expires_in || 3600) * 1000 - 60000;
+  }
   localStorage.removeItem("pkce_verifier");
   localStorage.removeItem("pkce_provider");
+}
+
+async function refreshOAuth(provider) {
+  const config = oauthConfig[provider];
+  const state = oauthState[provider];
+  if (!state || !state.refresh) {
+    return false;
+  }
+  const response = await fetch(config.tokenUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: config.clientId,
+      grant_type: "refresh_token",
+      refresh_token: state.refresh,
+    }),
+  });
+  const json = await response.json();
+  if (!json.access_token) {
+    return false;
+  }
+  config.setToken(String(json.access_token));
+  if (json.refresh_token) {
+    state.refresh = json.refresh_token;
+  }
+  state.expiresAt = Date.now() + (json.expires_in || 3600) * 1000 - 60000;
+  return true;
+}
+
+async function ensureAuth(provider, token) {
+  if (!token) {
+    return false;
+  }
+  const state = oauthState[provider];
+  if (state && Date.now() >= state.expiresAt) {
+    const refreshed = await refreshOAuth(provider);
+    if (!refreshed) {
+      oauthConfig[provider].setToken("");
+      return false;
+    }
+  }
+  return true;
 }
 
 function spotifyHeaders(jsonBody) {
@@ -290,6 +342,14 @@ async function readYouTubeTracks(id) {
   return tracks;
 }
 
+function isQuotaError(err) {
+  const errors =
+    err && err.result && err.result.error && err.result.error.errors;
+  return (
+    Array.isArray(errors) && errors.some((e) => e.reason === "quotaExceeded")
+  );
+}
+
 async function createYouTubePlaylist(name, description, tracks) {
   const response = await gapi.client.youtube.playlists.insert({
     part: ["snippet", "status"],
@@ -303,11 +363,19 @@ async function createYouTubePlaylist(name, description, tracks) {
   const unmatched = [];
   for (const track of tracks) {
     const query = track.title + " " + track.artist;
-    const search = await gapi.client.youtube.search.list({
-      part: ["snippet"],
-      maxResults: 1,
-      q: query,
-    });
+    let search;
+    try {
+      search = await gapi.client.youtube.search.list({
+        part: ["snippet"],
+        maxResults: 1,
+        q: query,
+      });
+    } catch (err) {
+      if (isQuotaError(err)) {
+        throw new Error("YouTube daily quota reached, try again tomorrow");
+      }
+      throw err;
+    }
     const videoId = search.result.items[0]?.id?.videoId;
     if (!videoId) {
       unmatched.push(trackLabel(track));
@@ -776,10 +844,11 @@ async function createPlexPlaylist(name, description, tracks) {
 
 const providers = {
   spotify: {
-    login: () =>
-      spotifyToken
-        ? Promise.resolve()
-        : Promise.reject(new Error("Connect Spotify first")),
+    login: async () => {
+      if (!(await ensureAuth("spotify", spotifyToken))) {
+        throw new Error("Connect Spotify first");
+      }
+    },
     listPlaylists: listSpotifyPlaylists,
     readTracks: readSpotifyTracks,
     createPlaylist: createSpotifyPlaylist,
@@ -797,10 +866,11 @@ const providers = {
     createPlaylist: createPlexPlaylist,
   },
   tidal: {
-    login: () =>
-      tidalToken
-        ? Promise.resolve()
-        : Promise.reject(new Error("Connect Tidal first")),
+    login: async () => {
+      if (!(await ensureAuth("tidal", tidalToken))) {
+        throw new Error("Connect Tidal first");
+      }
+    },
     listPlaylists: listTidalPlaylists,
     readTracks: readTidalTracks,
     createPlaylist: createTidalPlaylist,
@@ -1127,7 +1197,8 @@ async function onMigrate() {
   migrateStatus.textContent = "";
   try {
     await dest.login();
-    for (let j = 0; j < jobs.length; j++) {
+    let stopped = false;
+    for (let j = 0; j < jobs.length && !stopped; j++) {
       const job = jobs[j];
       migrateStatus.textContent =
         "Migrating " +
@@ -1145,9 +1216,15 @@ async function onMigrate() {
       } catch (err) {
         console.error("Failed to migrate", job.playlist.name, err);
         addResult(job.playlist.name, null);
+        if (String(err.message).indexOf("quota") !== -1) {
+          migrateStatus.textContent = err.message;
+          stopped = true;
+        }
       }
     }
-    migrateStatus.textContent = "Done.";
+    if (!stopped) {
+      migrateStatus.textContent = "Done.";
+    }
   } catch (err) {
     console.error("Could not migrate", err);
     migrateStatus.textContent = "Migration failed, see the console.";
@@ -1160,6 +1237,8 @@ function updateAuthConfigVisibility() {
   const jellyfinConfig = document.querySelector("#jellyfin-config");
   jellyfinConfig.style.display =
     sourceId === "jellyfin" || destId === "jellyfin" ? "flex" : "none";
+  document.querySelector("#quota-hint").style.display =
+    destId === "youtube" ? "block" : "none";
 }
 
 loadButton.addEventListener("click", onLoad);
