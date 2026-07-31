@@ -32,3 +32,8 @@ A few of these want some config first:
 
 It matches songs by ISRC when a service hands one over and falls back to a plain
 search when it doesn't, so every now and then a track won't come across.
+
+Migrating to YouTube Music leans on the YouTube Data API, which only allows
+around 100 song searches a day on the default quota. Bigger runs will stop once
+that runs out, so spread large libraries over a few days or raise the quota in
+the Google Cloud console.
